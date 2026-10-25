@@ -1,0 +1,11 @@
+target/
+.classpath
+.project
+.settings/
+*.db
+*.db-wal
+*.db-shm
+HANDOFF.md
+*.zip
+*.jar
+*_log.txt

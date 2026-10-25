@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PeerChat
+GenericName=Home network messenger
+Comment=Chat with the devices at home, without internet or accounts
+Exec=@EXEC@
+Icon=peerchat
+Terminal=false
+Categories=Network;Chat;InstantMessaging;
+Keywords=chat;messenger;home;network;lan;
+StartupWMClass=PeerChat

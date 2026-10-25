@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "PeerChat (this device)",
+      "request": "launch",
+      "mainClass": "peerchat.Main",
+      "args": "",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "PeerChat (fake second device, port 8889)",
+      "request": "launch",
+      "mainClass": "peerchat.Main",
+      "args": "--port 8889 --data-dir ~/.peerchat-b --name Test-B",
+      "console": "integratedTerminal"
+    }
+  ]
+}
