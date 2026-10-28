@@ -9,6 +9,7 @@ import peerchat.db.Peer;
 import peerchat.db.PeerStore;
 import peerchat.db.StoredMessage;
 import peerchat.net.ChatCipher;
+import peerchat.net.ConnectionLimiter;
 import peerchat.net.CoreHandlers;
 import peerchat.net.Frame;
 import peerchat.net.PeerClient;
@@ -63,11 +64,15 @@ class MessagingServiceTest {
         final BlockingQueue<Peer> unpairedBy = new LinkedBlockingQueue<>();
 
         TestDevice(String name) throws Exception {
+            this(name, new ConnectionLimiter());
+        }
+
+        TestDevice(String name, ConnectionLimiter limiter) throws Exception {
             identity = new LocalIdentity(UUID.randomUUID().toString(), name, OsType.LINUX, "127.0.0.1");
             Database database = new Database(tempDir.resolve(name + ".db"));
             peers = new PeerStore(database);
             messages = new MessageStore(database);
-            server = new PeerServer(0, 1000);
+            server = new PeerServer(0, 1000, limiter);
             pairing = new PairingService(identity, peers, new PairingListener() {
                 @Override
                 public void onPairRequest(PairRequest request) {
@@ -249,6 +254,17 @@ class MessagingServiceTest {
         for (int i = 0; i < 40; i++) handles.add(a.messaging.send(b.id(), "message " + i));
         for (SendHandle handle : handles) assertEquals(MessageStatus.DELIVERED, finish(handle).status());
         assertEquals(40, b.messages.history(a.id(), 100).size());
+    }
+
+    @Test
+    void aBusyReceiverIsAskedAgainInsteadOfFailingTheMessage() throws Exception {
+        TestDevice a = device("A");
+        TestDevice b = new TestDevice("B", new ConnectionLimiter(2, 100, 10_000, System::nanoTime));
+        pair(a, b);
+        List<SendHandle> handles = new ArrayList<>();
+        for (int i = 0; i < 6; i++) handles.add(a.messaging.send(b.id(), "message " + i));
+        for (SendHandle handle : handles) assertEquals(MessageStatus.DELIVERED, finish(handle).status());
+        assertEquals(6, b.messages.history(a.id(), 100).size());
     }
 
     // ------------------------------------------------------------------ everyone and notes to self

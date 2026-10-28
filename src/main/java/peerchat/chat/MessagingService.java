@@ -28,6 +28,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Sending and receiving chat messages, and unpairing.
@@ -183,9 +184,18 @@ public final class MessagingService implements AutoCloseable {
         return second;
     }
 
+    /** A "too many connections" answer is only a request to wait a moment: it is tried again this many times. */
+    private static final int BUSY_RETRIES = 6;
+    private static final long BUSY_PAUSE_MILLIS = 100;
+
     private DeliveryResult attempt(String host, int port, Frame request, String msgId) {
         try {
             Frame reply = PeerClient.request(host, port, request);
+            for (int retry = 0; isBusy(reply) && retry < BUSY_RETRIES; retry++) {
+                // a little longer each time, with some chance so that many waiting messages do not all come back together
+                Thread.sleep(BUSY_PAUSE_MILLIS * (retry + 1) + ThreadLocalRandom.current().nextLong(BUSY_PAUSE_MILLIS));
+                reply = PeerClient.request(host, port, request);
+            }
             if (reply.command().equals(Protocol.CHAT_ACK) && reply.argCount() >= 1
                     && reply.arg(0).equalsIgnoreCase(msgId)) {
                 return DeliveryResult.DELIVERED;
@@ -197,7 +207,14 @@ public final class MessagingService implements AutoCloseable {
             return DeliveryResult.ERROR;
         } catch (IOException e) {
             return DeliveryResult.UNREACHABLE;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return DeliveryResult.ERROR;
         }
+    }
+
+    private static boolean isBusy(Frame reply) {
+        return reply.command().equals(Protocol.ERROR) && reply.argCount() >= 1 && reply.arg(0).equals(Protocol.ERR_BUSY);
     }
 
     // ------------------------------------------------------------------ receiving
