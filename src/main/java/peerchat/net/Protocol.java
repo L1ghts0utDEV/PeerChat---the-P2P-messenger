@@ -41,6 +41,11 @@ public final class Protocol {
     public static final String DENY_LOCKED = "LOCKED";
 
     // Error codes (first argument of an ERROR reply)
+    /** Local commands: only answered to requests that come from this same computer (see PROTOCOL.md). */
+    public static final String LOCAL_PING = "LOCAL_PING";
+    public static final String LOCAL_SHOW = "LOCAL_SHOW";
+    public static final String LOCAL_OK = "LOCAL_OK";
+
     public static final String ERR_BAD_REQUEST = "BAD_REQUEST";
     public static final String ERR_UNKNOWN_COMMAND = "UNKNOWN_COMMAND";
     public static final String ERR_BUSY = "BUSY";

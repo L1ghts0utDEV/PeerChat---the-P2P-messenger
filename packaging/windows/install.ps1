@@ -30,6 +30,9 @@ function Find-Javaw {
     foreach ($item in $installed) { $candidates += $item.FullName }
     foreach ($candidate in $candidates) {
         if (-not (Test-Path $candidate)) { continue }
+        # Oracle's Java installer puts a small stub in "Common Files\Oracle\Java" on the PATH. A shortcut that points
+        # at it makes Windows show a second taskbar icon, so the real javaw.exe is used instead.
+        if ($candidate -like "*\Common Files\Oracle\Java\*") { continue }
         $java = Join-Path (Split-Path $candidate) "java.exe"
         if ((Test-Path $java) -and ((Get-JavaMajor $java) -ge 21)) { return $candidate }
     }

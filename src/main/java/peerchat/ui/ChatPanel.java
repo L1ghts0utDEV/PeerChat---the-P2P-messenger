@@ -44,6 +44,19 @@ public final class ChatPanel extends JPanel {
         void unpair();
 
         void addDevice();
+
+        /** Opens the dialog for the private nickname of the open device chat. */
+        default void editNickname() {
+        }
+
+        /** The emoji used most recently, newest first. */
+        default List<String> recentEmoji() {
+            return List.of();
+        }
+
+        /** Remembers that the emoji was used. */
+        default void emojiUsed(String emoji) {
+        }
     }
 
     private static final String CARD_WELCOME = "welcome";
@@ -124,6 +137,11 @@ public final class ChatPanel extends JPanel {
         list.updateStatus(message);
     }
 
+    /** Shows a reason on a message that could not be delivered (see MessageListView). */
+    public void setFailureNote(String messageId, String note) {
+        list.setFailureNote(messageId, note);
+    }
+
     public void focusInput() {
         composer.focusInput();
     }
@@ -154,6 +172,9 @@ public final class ChatPanel extends JPanel {
             menuButton.setToolTipText("More");
             menuButton.addActionListener(e -> {
                 JPopupMenu menu = new JPopupMenu();
+                JMenuItem nickname = new JMenuItem("Nickname\u2026");
+                nickname.addActionListener(a -> handler.editNickname());
+                menu.add(nickname);
                 JMenuItem unpair = new JMenuItem("Unpair " + (entry == null ? "" : entry.title()) + "\u2026");
                 unpair.addActionListener(a -> handler.unpair());
                 menu.add(unpair);
@@ -193,7 +214,7 @@ public final class ChatPanel extends JPanel {
             Painters.avatar(g, Theme.px(22), (getHeight() - d) / 2, d, label, color);
             g.setFont(Theme.font(Font.BOLD, 16f));
             g.setColor(Theme.TEXT);
-            g.drawString(entry.title(), Theme.px(22) + d + Theme.px(14), Theme.px(32));
+            RichText.draw(g, entry.title(), Theme.px(22) + d + Theme.px(14), Theme.px(32));
             g.setFont(Theme.font(Font.PLAIN, 12f));
             int subtitleX = Theme.px(22) + d + Theme.px(14);
             if (entry.kind() == ChatEntry.Kind.DEVICE) {
@@ -202,10 +223,10 @@ public final class ChatPanel extends JPanel {
                 g.drawString(status, subtitleX, Theme.px(51));
                 subtitleX += g.getFontMetrics().stringWidth(status);
                 g.setColor(Theme.MUTED);
-                g.drawString(" \u00b7 " + entry.subtitle(), subtitleX, Theme.px(51));
+                RichText.draw(g, " \u00b7 " + entry.subtitle(), subtitleX, Theme.px(51));
             } else {
                 g.setColor(Theme.MUTED);
-                g.drawString(entry.subtitle(), subtitleX, Theme.px(51));
+                RichText.draw(g, entry.subtitle(), subtitleX, Theme.px(51));
             }
             g.setColor(Theme.DIVIDER);
             g.fillRect(0, getHeight() - Theme.px(1), getWidth(), Theme.px(1));
@@ -221,6 +242,7 @@ public final class ChatPanel extends JPanel {
         private final JScrollPane inputScroll = new JScrollPane(input);
         private final RoundedButton send = RoundedButton.round("\u2191", Theme.ACCENT, Theme.px(40), 20f);
         private final JLabel counter = new JLabel(" ");
+        private final EmojiButton emojiButton = new EmojiButton(this::openEmojiPicker);
 
         Composer() {
             super(null);
@@ -230,6 +252,22 @@ public final class ChatPanel extends JPanel {
             input.setLineWrap(true);
             input.setWrapStyleWord(true);
             input.setFont(Theme.font(Font.PLAIN, 14f));
+            input.getDocument().addDocumentListener(new DocumentListener() {
+                @Override
+                public void insertUpdate(DocumentEvent e) {
+                    adjustInputFont();
+                }
+
+                @Override
+                public void removeUpdate(DocumentEvent e) {
+                    adjustInputFont();
+                }
+
+                @Override
+                public void changedUpdate(DocumentEvent e) {
+                    adjustInputFont();
+                }
+            });
             input.setForeground(Theme.TEXT);
             input.setCaretColor(Theme.TEXT);
             input.setOpaque(false);
@@ -246,6 +284,8 @@ public final class ChatPanel extends JPanel {
             send.setToolTipText("Send (Enter)");
             send.addActionListener(e -> submit());
             add(inputScroll);
+            add(emojiButton);
+            emojiButton.setVisible(Emoji.available());
             add(send);
             add(counter);
 
@@ -261,17 +301,17 @@ public final class ChatPanel extends JPanel {
             input.getDocument().addDocumentListener(new DocumentListener() {
                 @Override
                 public void insertUpdate(DocumentEvent e) {
-                    changed();
+                    changedLater();
                 }
 
                 @Override
                 public void removeUpdate(DocumentEvent e) {
-                    changed();
+                    changedLater();
                 }
 
                 @Override
                 public void changedUpdate(DocumentEvent e) {
-                    changed();
+                    changedLater();
                 }
             });
             addComponentListener(new java.awt.event.ComponentAdapter() {
@@ -298,6 +338,22 @@ public final class ChatPanel extends JPanel {
             return Theme.px(20);
         }
 
+        /** Room at the right end of the input box for the emoji button. */
+        private int emojiSpace() {
+            return Emoji.available() ? Theme.px(34) : 0;
+        }
+
+        private void openEmojiPicker() {
+            if (EmojiPicker.justClosed()) return;
+            java.awt.Window owner = SwingUtilities.getWindowAncestor(this);
+            if (owner == null) return;
+            EmojiPicker.show(owner, emojiButton, handler.recentEmoji(), emoji -> {
+                input.replaceSelection(emoji);
+                input.requestFocusInWindow();
+                handler.emojiUsed(emoji);
+            });
+        }
+
         private int boxWidth() {
             return Math.max(Theme.px(100), getWidth() - Theme.px(20) - Theme.px(20) - Theme.px(40) - Theme.px(12));
         }
@@ -305,16 +361,49 @@ public final class ChatPanel extends JPanel {
         @Override
         public void doLayout() {
             int boxHeight = getHeight() - Theme.px(24);
-            inputScroll.setBounds(boxLeft() + Theme.px(14), Theme.px(12) + Theme.px(6), boxWidth() - Theme.px(28), Math.max(Theme.px(20), boxHeight - Theme.px(12)));
+            inputScroll.setBounds(boxLeft() + Theme.px(14), Theme.px(12) + Theme.px(6), boxWidth() - Theme.px(28) - emojiSpace(), Math.max(Theme.px(20), boxHeight - Theme.px(12)));
+            // the button is a little smaller than a one-line box and sits on the centre of the last line of text
+            int lineHeight = input.getFontMetrics(input.getFont()).getHeight();
+            int size = Math.min(Theme.px(28), lineHeight + Theme.px(8));
+            int centreY = getHeight() - Theme.px(12) - (lineHeight + Theme.px(12)) / 2;   // centre of the box's last line
+            emojiButton.setBounds(boxLeft() + boxWidth() - size - Theme.px(6), centreY - size / 2, size, size);
             send.setBounds(getWidth() - Theme.px(20) - Theme.px(40), getHeight() - Theme.px(12) - Theme.px(40), Theme.px(40), Theme.px(40));
             counter.setBounds(getWidth() - Theme.px(20) - Theme.px(40) - Theme.px(60), getHeight() - Theme.px(12) - Theme.px(40) - Theme.px(16), Theme.px(52), Theme.px(14));
             counter.setHorizontalAlignment(JLabel.RIGHT);
         }
 
+        /** The input shows other scripts and symbols with the system font while it holds any (later, so that the text is not changed under the document's own update). */
+        private void adjustInputFont() {
+            SwingUtilities.invokeLater(() -> {
+                Font base = Theme.font(Font.PLAIN, 14f);
+                Font wanted = Fonts.forText(base, RichText.withoutEmoji(input.getText()));
+                if (!wanted.equals(input.getFont())) {
+                    input.setFont(wanted);
+                    changed();
+                }
+            });
+        }
+
+        private boolean changePending;
+
+        /**
+         * The box is measured after the text component has updated its own layout. Measuring inside the document
+         * event (as this once did) breaks with emoji and other complex text: Swing's layout is out of date then and
+         * throws "TextHitInfo is out of range" when the whole text is replaced or deleted.
+         */
+        private void changedLater() {
+            if (changePending) return;
+            changePending = true;
+            SwingUtilities.invokeLater(() -> {
+                changePending = false;
+                changed();
+            });
+        }
+
         private void changed() {
             // grow the box with the text, up to MAX_LINES lines
             FontMetrics fm = input.getFontMetrics(input.getFont());
-            int width = Math.max(Theme.px(50), boxWidth() - Theme.px(28));
+            int width = Math.max(Theme.px(50), boxWidth() - Theme.px(28) - emojiSpace());
             input.setSize(width, Short.MAX_VALUE);
             int wanted = Math.min(MAX_LINES * fm.getHeight(), Math.max(fm.getHeight(), input.getPreferredSize().height));
             int total = wanted + Theme.px(12) + Theme.px(24);
@@ -349,7 +438,7 @@ public final class ChatPanel extends JPanel {
     }
 
     /** A text area that shows a grey hint while it is empty. */
-    private static final class HintTextArea extends JTextArea {
+    private static final class HintTextArea extends EmojiTextArea {
         private static final long serialVersionUID = 1L;
         String hint = "";
 
@@ -360,7 +449,7 @@ public final class ChatPanel extends JPanel {
                 Graphics2D g = Painters.smooth((Graphics2D) g0.create());
                 g.setColor(Theme.MUTED);
                 g.setFont(getFont());
-                g.drawString(hint, getInsets().left, getInsets().top + g.getFontMetrics().getAscent());
+                RichText.draw(g, hint, getInsets().left, getInsets().top + g.getFontMetrics().getAscent());
                 g.dispose();
             }
         }

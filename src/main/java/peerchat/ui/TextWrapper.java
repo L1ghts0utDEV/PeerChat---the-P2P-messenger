@@ -1,5 +1,6 @@
 package peerchat.ui;
 
+import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -44,8 +45,9 @@ public final class TextWrapper {
             // the word starts a new line; if it is wider than a whole line it is cut into pieces
             current = word;
             started = true;
-            while (measure.width(current) > maxWidth && current.codePointCount(0, current.length()) > 1) {
+            while (measure.width(current) > maxWidth) {
                 int cut = fitting(current, maxWidth, measure);
+                if (cut >= current.length()) break;
                 lines.add(current.substring(0, cut));
                 current = current.substring(cut);
             }
@@ -53,14 +55,19 @@ public final class TextWrapper {
         lines.add(current);
     }
 
-    /** The largest number of chars (at a code point boundary, at least one code point) that fits the width. */
+    /**
+     * The largest number of chars (always at the end of a grapheme cluster, so never inside a surrogate pair, an emoji
+     * sequence or a letter with its accent; at least one cluster) that fits the width.
+     */
     private static int fitting(String text, int maxWidth, Measure measure) {
-        int end = 0;
-        int lastGood = text.offsetByCodePoints(0, 1);
-        while (end < text.length()) {
-            end = text.offsetByCodePoints(end, 1);
+        BreakIterator it = BreakIterator.getCharacterInstance();
+        it.setText(text);
+        int end = it.next();
+        int lastGood = end;
+        while (end != BreakIterator.DONE) {
             if (measure.width(text.substring(0, end)) > maxWidth) break;
             lastGood = end;
+            end = it.next();
         }
         return lastGood;
     }

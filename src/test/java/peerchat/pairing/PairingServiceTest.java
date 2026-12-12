@@ -283,6 +283,22 @@ class PairingServiceTest {
     }
 
     @Test
+    void pairingWithADeviceThatDoesNotKnowPairingSaysItNeedsAnUpdate() throws Exception {
+        TestDevice me = device("Me");
+        LocalIdentity oldIdentity = new LocalIdentity(UUID.randomUUID().toString(), "Old", OsType.LINUX, "127.0.0.1");
+        PeerServer old = new PeerServer(0, 1000);
+        try {
+            CoreHandlers.register(old, oldIdentity); // says who it is, knows no pairing commands
+            old.start();
+            PairingException e = assertThrows(PairingException.class, () -> me.service.begin("127.0.0.1", old.port()));
+            assertTrue(e.getMessage().contains("older PeerChat"), e.getMessage());
+            assertTrue(e.getMessage().contains("Update PeerChat"), e.getMessage());
+        } finally {
+            old.close();
+        }
+    }
+
+    @Test
     void deviceCannotPairWithItself() throws Exception {
         TestDevice a = device("A");
         assertThrows(PairingException.class, () -> a.service.begin("127.0.0.1", a.port()));

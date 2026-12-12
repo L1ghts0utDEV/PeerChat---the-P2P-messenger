@@ -200,6 +200,9 @@ public final class MessagingService implements AutoCloseable {
                     && reply.arg(0).equalsIgnoreCase(msgId)) {
                 return DeliveryResult.DELIVERED;
             }
+            if (reply.isError(Protocol.ERR_UNKNOWN_COMMAND)) {
+                return DeliveryResult.NEEDS_UPDATE; // an older PeerChat that does not know CHATE
+            }
             if (reply.command().equals(Protocol.ERROR) && reply.argCount() >= 1
                     && reply.arg(0).equals(Protocol.ERR_NOT_PAIRED)) {
                 return DeliveryResult.NOT_PAIRED;

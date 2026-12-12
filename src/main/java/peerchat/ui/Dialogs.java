@@ -30,9 +30,14 @@ final class Dialogs {
         return dialog;
     }
 
+    /** The font a label would have if the text had only ordinary letters. */
+    private static final String BASE_FONT = "peerchat.baseFont";
+
     static JLabel title(String text) {
         JLabel label = new JLabel(text);
-        label.setFont(Theme.font(Font.BOLD, 19f));
+        Font base = Theme.font(Font.BOLD, 19f);
+        label.putClientProperty(BASE_FONT, base);
+        label.setFont(Fonts.forText(base, text));
         label.setForeground(Theme.TEXT);
         label.setAlignmentX(JComponent.LEFT_ALIGNMENT);
         return label;
@@ -41,13 +46,16 @@ final class Dialogs {
     /** A paragraph of wrapped text. */
     static JLabel text(String text, int widthPx, Color color, float size) {
         JLabel label = new JLabel("<html><body width='" + widthPx + "'>" + escape(text) + "</body></html>");
-        label.setFont(Theme.font(Font.PLAIN, size));
+        Font base = Theme.font(Font.PLAIN, size);
+        label.putClientProperty(BASE_FONT, base);
+        label.setFont(Fonts.forText(base, text));
         label.setForeground(color);
         label.setAlignmentX(JComponent.LEFT_ALIGNMENT);
         return label;
     }
 
     static void setText(JLabel label, String text, int widthPx) {
+        if (label.getClientProperty(BASE_FONT) instanceof Font base) label.setFont(Fonts.forText(base, text));
         label.setText("<html><body width='" + widthPx + "'>" + escape(text) + "</body></html>");
     }
 

@@ -47,19 +47,36 @@ The window is registered under the class name `PeerChat`, so the taskbar groups 
 `java -jar target/peerchat.jar` opens the PeerChat window. Left: your chats (Notes to self, Everyone, and one chat per
 paired device). The round "+" button (or Ctrl+N) opens **Add device**: it scans the home network, lists the devices it
 finds, and pairs with the one you pick; the other device shows a 6-digit code that you type here. If the scan finds
-nothing, use "Connect by IP address". Right-click a device in the list, or use the menu in the chat header, to unpair.
+nothing, use "Connect by IP address". Right-click a device in the list, or use the menu in the chat header, to unpair or
+to give it a **nickname**. A nickname is a private name that only you see: it replaces the device's own name in the chat
+list, the chat header, the sender names in the Everyone chat and in notifications (the real name stays in the small
+text under the name in the header). It is kept on this device only and never sent to anyone. Setting an empty
+nickname, or "Use device name", brings the real name back.
+
+The smiley button at the right end of the input opens the **emoji picker**: search by name, or browse the categories
+and the emoji you used most recently. A click puts the emoji at the cursor; hold Shift to pick several in a row. Emoji
+are drawn as pictures in the input too.
 The menu **PeerChat > Diagnostics** shows this device's address, port and data folder.
 
 **PeerChat > Settings** (the three-dot button next to "+", or Ctrl+,) has a size slider from 80 to 200 percent for this
 device. The new size is used the next time you start PeerChat. The choice is kept in `settings.properties` in the data
 folder. There is no menu bar; Ctrl+N (add device), Ctrl+, (settings) and Ctrl+Q (quit) work anywhere in the window.
 
-**Online status.** A device counts as online while PeerChat is running and its window is not minimized. In the chat list a
+**Online status.** A device counts as online while PeerChat is running and its window is not minimized (a window hidden in the tray
+counts as online, because the device can still be reached). In the chat list a
 green dot sits on the avatar of an online device (grey when it is offline). In the header of an open chat the line
 reads `Online · Linux · 192.168.178.58` or `Offline · Linux · ...`. A device that has been quiet for 90 seconds, or that
 quit, shows as offline.
 
 **Remembered between starts:** the chat that was open, the unread counts, and the size and position of the window.
+
+**Background mode and the tray.** Closing the window does not quit PeerChat: it keeps running as an icon in the system
+tray, so messages still arrive and show a pop-up. Click the icon to open the window again, or right-click it for **Open
+PeerChat** and **Quit**. Ctrl+Q and **Quit** in the three-dot menu really quit. Starting PeerChat a second time while it
+waits in the tray (from the application menu, say) just brings the window up. In **Settings** you can turn "Keep running
+when I close the window" off, and turn on "Start PeerChat when I log in" (it then starts hidden in the tray; on Linux this
+is a file in `~/.config/autostart`, on Windows an entry for your user under `Run` in the registry). If the system has no
+tray icon, closing the window quits PeerChat as before.
 
 **Desktop notifications.** While the window is minimized or behind other windows, a new message shows a pop-up with the
 sender's name and the start of the message (at most one per chat every 3 seconds). On Linux this uses the `notify-send`
@@ -105,7 +122,7 @@ The code is never sent over the network (see PROTOCOL.md). You have 2 minutes an
   the message stays saved as "NOT delivered" and `retry` sends it again later (it never shows up twice).
 - Message text is **encrypted** (AES-256-GCM) and signed with keys made while pairing, so nobody on the home
   network can read or change it. A device that is not paired, or that cannot prove it, is turned away and nothing
-  it sends is stored or shown. Both devices need the same PeerChat version to chat.
+  it sends is stored or shown. Both devices need PeerChat 0.7.0 or newer to chat. If one is older, the sender is told that device needs an update.
 - The data folder (`~/.peerchat`) is private to your user account (permissions 700, files 600).
 - `unpair` removes the pairing on both devices (if the other one is on); old chats are kept.
 
@@ -117,6 +134,8 @@ Use `pair 127.0.0.1 8889` and `whois 127.0.0.1 8889` for it.
 --port N         TCP port to listen on (default 8888)
 --data-dir PATH  folder for identity and database (default ~/.peerchat)
 --name NAME      device name shown to others (default: computer name)
+--console        use the text console instead of the window
+--hidden         start without showing the window (it waits in the tray)
 ```
 
 ## Where things live
@@ -138,6 +157,11 @@ Needs Java 21 or newer (for example Temurin 21 from https://adoptium.net). Put `
 `install.bat`. It copies the program to `%LOCALAPPDATA%\PeerChat`, adds **PeerChat** to the Start menu and to
 Settings > Apps. No administrator rights are needed. Run it again to update; if it says PeerChat is running, close
 it first. The Java location is stored in the Start menu entry, so run the installer again after changing Java.
+**If Windows says "Smart App Control has blocked this file".** On Windows 11, Smart App Control blocks scripts such as
+`install.bat` when they come from the internet. Before you extract the ZIP, right-click it, choose **Properties**, tick
+**Unblock** at the bottom, click OK, and then extract it again. Files that were not downloaded (from a USB stick, say) are
+not affected. There is no need to turn Smart App Control off.
+
 The first time PeerChat starts, Windows Firewall asks whether Java may use the network: allow it on private
 networks. To remove PeerChat, use Settings > Apps or `uninstall.bat`; your chats and keys stay in
 `C:\Users\<you>\.peerchat`.
@@ -148,11 +172,16 @@ networks. To remove PeerChat, use Settings > Apps or `uninstall.bat`; your chats
   address of that network.
 - Unpairing while the other device is off leaves it paired until it is told.
 - Text in message bubbles cannot be selected with the mouse.
-- Emoji display depends on the fonts installed.
+- About 500 common emoji are built in and drawn as pictures. Other emoji (skin tones, most flags) are drawn as text, so they depend on the fonts installed.
 - A new size setting applies after a restart.
 - Pairing by a typed IP address still reaches a device in Ghost Mode (its user must confirm the code).
-- Devices need the same PeerChat version to chat (0.7.0 changed the message format).
+- Devices older than 0.7.0 cannot chat with newer ones (0.7.0 changed the message format). A newer PeerChat tells you
+  when the other device needs an update; an older one cannot. The rules for future versions are in
+  [PROTOCOL.md](PROTOCOL.md) ("Compatibility between versions").
 - The taskbar badge is tested on KDE Plasma and Windows; the macOS badge uses Java's own dock support and is untested.
+- The tray icon talks to the desktop directly on KDE Plasma (and on GNOME with the AppIndicator extension). On other
+  systems it uses Java's own tray support, which depends on the desktop; if no icon shows up, turn off "Keep running
+  when I close the window" in Settings.
 - The Windows installer is a script (it needs Java 21 installed), not a setup program with Java included.
 
 See [TESTING.md](TESTING.md) for what has been tested on real devices and what has not.

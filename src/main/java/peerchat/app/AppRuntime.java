@@ -1,5 +1,8 @@
 package peerchat.app;
 
+import peerchat.net.Protocol;
+import peerchat.net.Frame;
+import java.util.concurrent.atomic.AtomicReference;
 import peerchat.chat.MessagingService;
 import peerchat.chat.SecureLocator;
 import peerchat.core.AppConfig;
@@ -39,10 +42,11 @@ public final class AppRuntime implements AutoCloseable {
     private final MessagingService messaging;
     private final PresenceService presence;
     private final int interruptedMessages;
+    private final AtomicReference<Runnable> showHandler;
 
     private AppRuntime(AppConfig config, LocalIdentity me, Database database, PeerStore peers, MessageStore messages,
                        EventHub events, PeerServer server, PairingService pairing, MessagingService messaging,
-                       PresenceService presence, int interruptedMessages) {
+                       PresenceService presence, int interruptedMessages, AtomicReference<Runnable> showHandler) {
         this.config = config;
         this.me = me;
         this.database = database;
@@ -54,6 +58,7 @@ public final class AppRuntime implements AutoCloseable {
         this.messaging = messaging;
         this.presence = presence;
         this.interruptedMessages = interruptedMessages;
+        this.showHandler = showHandler;
     }
 
     /**
@@ -83,6 +88,8 @@ public final class AppRuntime implements AutoCloseable {
         messaging.register(server);
         locator.register(server);
         presence.register(server);
+        AtomicReference<Runnable> showHandler = new AtomicReference<>();
+        registerLocalCommands(server, showHandler);
         try {
             server.start();
         } catch (IOException e) {
@@ -93,7 +100,30 @@ public final class AppRuntime implements AutoCloseable {
         }
         presence.start();
         return new AppRuntime(config, me, database, peers, messages, events, server, pairing, messaging, presence,
-                interrupted);
+                interrupted, showHandler);
+    }
+
+    /**
+     * LOCAL_PING and LOCAL_SHOW let a second PeerChat on this computer find the first one. They are answered only
+     * when the request really comes from this computer; anybody else gets UNKNOWN_COMMAND, as before.
+     */
+    private static void registerLocalCommands(PeerServer server, AtomicReference<Runnable> showHandler) {
+        server.register(Protocol.LOCAL_PING, (request, remote) -> remote.isLoopbackAddress()
+                ? Frame.of(Protocol.LOCAL_OK)
+                : Frame.error(Protocol.ERR_UNKNOWN_COMMAND, Protocol.LOCAL_PING));
+        server.register(Protocol.LOCAL_SHOW, (request, remote) -> {
+            Runnable action = showHandler.get();
+            if (!remote.isLoopbackAddress() || action == null) {
+                return Frame.error(Protocol.ERR_UNKNOWN_COMMAND, Protocol.LOCAL_SHOW);
+            }
+            action.run();
+            return Frame.of(Protocol.LOCAL_OK);
+        });
+    }
+
+    /** What to do when a second PeerChat asks this one to show itself (the window sets this). */
+    public void setShowHandler(Runnable action) {
+        showHandler.set(action);
     }
 
     public AppConfig config() {

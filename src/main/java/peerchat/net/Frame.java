@@ -27,6 +27,11 @@ public record Frame(String command, List<String> args) {
         return of(Protocol.ERROR, code, message);
     }
 
+    /** True if this is an ERROR reply with the given code (for example Protocol.ERR_UNKNOWN_COMMAND). */
+    public boolean isError(String code) {
+        return command.equals(Protocol.ERROR) && !args.isEmpty() && args.get(0).equals(code);
+    }
+
     public int argCount() {
         return args.size();
     }

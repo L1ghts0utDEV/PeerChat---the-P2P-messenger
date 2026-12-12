@@ -4,8 +4,11 @@ import peerchat.app.AppRuntime;
 import peerchat.chat.MessageListener;
 import peerchat.chat.Rooms;
 import peerchat.chat.SendHandle;
+import peerchat.chat.DeliveryResult;
 import peerchat.chat.UnpairHandle;
 import peerchat.app.UnreadCounts;
+import peerchat.autostart.Autostart;
+import peerchat.core.Settings;
 import peerchat.taskbar.TaskbarBadge;
 import peerchat.db.Peer;
 import peerchat.db.SettingsStore;
@@ -72,6 +75,8 @@ public final class MainWindow {
     private final Map<String, String> names = new HashMap<>();
     private final UnreadCounts unread;
     private final SettingsStore settings;
+    private final Nicknames nicknames;
+    private final EmojiRecents recents;
     private final Timer windowSaveTimer;
     private Rectangle normalBounds;
     /** Desktop notifications; null if this system has no way to show them. */
@@ -84,6 +89,12 @@ public final class MainWindow {
     private boolean disposed;
     /** The unread count on the taskbar icon. Stays null until the window is opened for real, so tests never touch it. */
     private TaskbarBadge badge;
+    /** The tray icon; null on systems that have none. With it, closing the window hides PeerChat instead of quitting. */
+    private Tray tray;
+    /** Lets tests use a fake tray while keeping the window from ending the program. */
+    private boolean trayForTests;
+    private boolean hiddenInTray;
+    private static final String TRAY_HINT_KEY = "tray_hint_shown";
 
     public MainWindow(AppRuntime runtime) {
         Look.install();
@@ -91,9 +102,12 @@ public final class MainWindow {
         this.meId = runtime.me().deviceId();
         names.put(meId, runtime.me().deviceName());
         this.settings = new SettingsStore(runtime.database());
+        this.nicknames = new Nicknames(settings);
+        this.recents = loadRecents();
         this.unread = UnreadCounts.load(settings, this::isKnownRoom);
         Image trayImage = icons().stream().max(java.util.Comparator.comparingInt(img -> img.getWidth(null))).orElse(null);
-        this.notifications = Notifiers.choose(trayImage)
+        this.tray = Trays.create(trayImage, this::showWindow, this::quit);
+        this.notifications = Notifiers.choose(tray)
                 .map(notifier -> new MessageNotifier(notifier, System::currentTimeMillis)).orElse(null);
         this.notificationsOn = readBoolean(NOTIFICATIONS_KEY, true);
 
@@ -119,9 +133,25 @@ public final class MainWindow {
             public void addDevice() {
                 openAddDevice();
             }
+
+            @Override
+            public void editNickname() {
+                MainWindow.this.editNickname(entryFor(currentRoom));
+            }
+
+            @Override
+            public java.util.List<String> recentEmoji() {
+                return recents.list();
+            }
+
+            @Override
+            public void emojiUsed(String emoji) {
+                rememberEmoji(emoji);
+            }
         });
         sidebar.onSelect(entry -> selectRoom(entry.roomId()));
         sidebar.onUnpair(this::confirmUnpair);
+        sidebar.onNickname(this::editNickname);
         sidebar.onMenu(this::showMenu);
 
         footerTimer = new Timer(FOOTER_MESSAGE_MILLIS, e -> sidebar.setFooter(defaultFooter()));
@@ -157,7 +187,7 @@ public final class MainWindow {
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-                closeWindow();
+                closeRequested();
             }
 
             @Override
@@ -183,10 +213,99 @@ public final class MainWindow {
 
     /** Shows the window. */
     public void open() {
+        installShowHandler();
         frame.setVisible(true);
-        if (exitOnClose && badge == null) badge = TaskbarBadge.create(frame);
+        ensureBadge();
+        if (exitOnClose && backgroundWanted() && tray != null) tray.ensure();
         updateTitle();
         chat.focusInput();
+    }
+
+    /**
+     * Starts without showing the window: PeerChat waits in the tray (this is how it starts when it is set to start at
+     * log in). Without a usable tray there would be no way to reach it, so the window is shown after all.
+     */
+    public void openHidden() {
+        installShowHandler();
+        if (tray == null || !tray.ensure()) {
+            open();
+            return;
+        }
+        hiddenInTray = true;
+        runtime.presence().setWindowActive(true);
+        updateTitle();
+    }
+
+    /** Brings the window back from the tray, or up from behind other windows. Can be called from any thread. */
+    public void showWindow() {
+        SwingUtilities.invokeLater(() -> {
+            if (disposed) return;
+            hiddenInTray = false;
+            frame.setVisible(true);
+            frame.setExtendedState(frame.getExtendedState() & ~Frame.ICONIFIED);
+            frame.toFront();
+            frame.requestFocus();
+            runtime.presence().setWindowActive(true);
+            ensureBadge();
+            updateTitle();
+            chat.focusInput();
+        });
+    }
+
+    /** A second PeerChat started on this computer asks this one to show itself. */
+    private void installShowHandler() {
+        if (exitOnClose) runtime.setShowHandler(this::showWindow);
+    }
+
+    private void ensureBadge() {
+        if (exitOnClose && badge == null && frame.isShowing()) badge = TaskbarBadge.create(frame);
+    }
+
+    private boolean backgroundWanted() {
+        return Settings.load(runtime.config().dataDir()).runInBackground();
+    }
+
+    /** Closing the window: hide it in the tray if PeerChat is set up to keep running, otherwise quit. */
+    private void closeRequested() {
+        if (disposed) return;
+        if ((exitOnClose || trayForTests) && tray != null && backgroundWanted() && tray.ensure()) {
+            hideToTray();
+        } else {
+            quit();
+        }
+    }
+
+    private void hideToTray() {
+        saveWindow();
+        frame.setVisible(false);
+        hiddenInTray = true;
+        // PeerChat still listens and can be reached, so a window in the tray counts as online
+        runtime.presence().setWindowActive(true);
+        updateTitle();
+        showTrayHintOnce();
+    }
+
+    private void showTrayHintOnce() {
+        if (readBoolean(TRAY_HINT_KEY, false)) return;
+        try {
+            settings.putBoolean(TRAY_HINT_KEY, true);
+        } catch (SQLException e) {
+            // the hint may show once more next time
+        }
+        if (notifications != null) {
+            notifications.sink().show("PeerChat is still running",
+                    "It waits in the tray so you keep getting messages. Click the icon to open it, or use its menu to quit.");
+        }
+    }
+
+    /** Tests swap in a fake tray; with one, closing the window hides it even though the program is not ending. */
+    void useTrayForTests(Tray fake) {
+        this.tray = fake;
+        this.trayForTests = true;
+    }
+
+    boolean isHiddenInTray() {
+        return hiddenInTray;
     }
 
     /** Tests and the screenshot tool turn this off so that closing the window does not end the program. */
@@ -266,8 +385,41 @@ public final class MainWindow {
         return null;
     }
 
+    /** The name shown for a device: the private nickname if there is one, otherwise the device's own name. */
     private String nameOf(String deviceId) {
-        return names.getOrDefault(deviceId, "Unknown device");
+        return nicknames.display(deviceId, names.getOrDefault(deviceId, "Unknown device"));
+    }
+
+    private EmojiRecents loadRecents() {
+        try {
+            return EmojiRecents.parse(settings.get(EmojiRecents.KEY).orElse(null));
+        } catch (SQLException e) {
+            return new EmojiRecents();
+        }
+    }
+
+    private void rememberEmoji(String emoji) {
+        recents.use(emoji);
+        try {
+            settings.put(EmojiRecents.KEY, recents.format());
+        } catch (SQLException e) {
+            // only the list of recent emoji is lost
+        }
+    }
+
+    private void editNickname(ChatEntry entry) {
+        if (entry == null || entry.kind() != ChatEntry.Kind.DEVICE) return;
+        String deviceId = entry.roomId();
+        String deviceName = names.getOrDefault(deviceId, entry.title());
+        NicknameDialog.show(frame, deviceName, nicknames.get(deviceId), recents::list, this::rememberEmoji, text -> {
+            try {
+                nicknames.set(deviceId, text);
+            } catch (SQLException e) {
+                showError("The nickname could not be saved.", e);
+                return;
+            }
+            refreshSidebar();
+        });
     }
 
     private void refreshSidebar() {
@@ -276,7 +428,7 @@ public final class MainWindow {
             List<Peer> peers = runtime.peers().all();
             for (Peer peer : peers) names.put(peer.deviceId(), peer.name());
             entries = ChatListBuilder.build(meId, peers, runtime.messages().lastMessages(), unread.view(), this::nameOf,
-                    runtime.presence()::isOnline);
+                    runtime.presence()::isOnline, nicknames::get);
             sidebar.setEntries(entries, currentRoom);
             ChatEntry open = entryFor(currentRoom);
             if (open != null) chat.updateHeader(open);
@@ -302,6 +454,7 @@ public final class MainWindow {
         try {
             SendHandle handle = runtime.messaging().send(room, text);
             chat.append(handle.message(), true);
+            watchDelivery(handle);
             refreshSidebar();
         } catch (IllegalArgumentException e) {
             flash(e.getMessage());
@@ -314,11 +467,30 @@ public final class MainWindow {
         try {
             SendHandle handle = runtime.messaging().retry(messageId);
             chat.updateStatus(handle.message());
+            watchDelivery(handle);
         } catch (IllegalArgumentException e) {
             flash(e.getMessage());
         } catch (SQLException e) {
             showError("The message could not be sent again.", e);
         }
+    }
+
+    /** Tells the user when a device is too old to take a message: on the message itself and in the footer. */
+    private void watchDelivery(SendHandle handle) {
+        String msgId = handle.message().msgId();
+        handle.report().thenAccept(report -> SwingUtilities.invokeLater(() -> {
+            if (disposed) return;
+            List<String> tooOld = report.results().entrySet().stream()
+                    .filter(e -> e.getValue() == DeliveryResult.NEEDS_UPDATE)
+                    .map(Map.Entry::getKey).toList();
+            if (tooOld.isEmpty()) return;
+            if (tooOld.size() == report.results().size()) {
+                chat.setFailureNote(msgId, tooOld.size() == 1 ? "Their PeerChat needs an update"
+                        : "Their PeerChats need an update");
+            }
+            flash(tooOld.size() == 1 ? nameOf(tooOld.get(0)) + " needs a PeerChat update"
+                    : tooOld.size() + " devices need a PeerChat update");
+        }));
     }
 
     // ------------------------------------------------------------------ pairing and unpairing
@@ -384,6 +556,7 @@ public final class MainWindow {
         int total = unread.total();
         frame.setTitle(total > 0 ? "(" + total + ") PeerChat" : "PeerChat");
         if (badge != null) badge.update(total);
+        if (tray != null) tray.setToolTip(total > 0 ? "PeerChat (" + total + " unread)" : "PeerChat");
     }
 
     private String defaultFooter() {
@@ -470,7 +643,8 @@ public final class MainWindow {
         WindowMemory.save(settings, new WindowMemory.Saved(bounds, maximized));
     }
 
-    private void closeWindow() {
+    /** Really quits PeerChat (Ctrl+Q, the menu, or Quit in the tray menu). */
+    private void quit() {
         if (disposed) return;
         saveWindow();
         windowSaveTimer.stop();
@@ -479,6 +653,7 @@ public final class MainWindow {
         footerTimer.stop();
         runtime.presence().setWindowActive(false);
         if (badge != null) badge.close();
+        if (tray != null) tray.close();
         frame.dispose();
         if (exitOnClose) {
             runtime.close();
@@ -526,7 +701,7 @@ public final class MainWindow {
                 unread.remove(peer.deviceId());
                 refreshSidebar();
                 if (wasOpen) leaveCurrentChat();
-                flash(peer.name() + " removed the pairing");
+                flash(nicknames.display(peer.deviceId(), peer.name()) + " removed the pairing");
             });
         }
 
@@ -569,7 +744,13 @@ public final class MainWindow {
     // ------------------------------------------------------------------ menu and icon
 
     private void openSettings() {
-        new SettingsDialog(frame, runtime.config().dataDir(), settings -> flash("Restart PeerChat for the new size")).open();
+        Settings before = Settings.load(runtime.config().dataDir());
+        new SettingsDialog(frame, runtime.config().dataDir(), tray != null && tray.available(), Autostart.forThisSystem(runtime.config()),
+                saved -> {
+                    flash(saved.uiScalePercent() != before.uiScalePercent()
+                            ? "Restart PeerChat for the new size" : "Settings saved");
+                    if (exitOnClose && saved.runInBackground() && tray != null) tray.ensure();
+                }).open();
     }
 
     /** The menu under the "more" button in the sidebar. There is no menu bar; the window frame already has the name. */
@@ -586,7 +767,7 @@ public final class MainWindow {
         diagnostics.addActionListener(e -> new DiagnosticsDialog(frame, runtime).open());
         JMenuItem quit = new JMenuItem("Quit");
         quit.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_Q, shortcut));
-        quit.addActionListener(e -> closeWindow());
+        quit.addActionListener(e -> quit());
         menu.add(add);
         menu.add(settings);
         if (notifications != null) {
@@ -604,7 +785,7 @@ public final class MainWindow {
         int shortcut = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
         bind(KeyEvent.VK_N, shortcut, "add-device", this::openAddDevice);
         bind(KeyEvent.VK_COMMA, shortcut, "settings", this::openSettings);
-        bind(KeyEvent.VK_Q, shortcut, "quit", this::closeWindow);
+        bind(KeyEvent.VK_Q, shortcut, "quit", this::quit);
     }
 
     private void bind(int key, int modifiers, String name, Runnable action) {

@@ -32,17 +32,24 @@ final class SettingsDialog {
     private final JDialog dialog;
     private final Path dataDir;
     private final Consumer<Settings> onSaved;
+    private final Settings loaded;
+    private final java.util.Optional<peerchat.autostart.Autostart> autostart;
+    private ToggleSwitch backgroundToggle;
+    private ToggleSwitch loginToggle;
     private final JSlider slider;
     private final JLabel value = new JLabel();
     private final JLabel error = Dialogs.text(" ", WIDTH, Theme.DANGER, 12f);
     private final Preview preview = new Preview();
 
-    SettingsDialog(Window owner, Path dataDir, Consumer<Settings> onSaved) {
+    SettingsDialog(Window owner, Path dataDir, boolean trayAvailable,
+                   java.util.Optional<peerchat.autostart.Autostart> autostart, Consumer<Settings> onSaved) {
         this.dataDir = dataDir;
         this.onSaved = onSaved;
+        this.autostart = autostart;
         Settings saved = Settings.load(dataDir);
+        this.loaded = saved;
 
-        dialog = Dialogs.create(owner, "Settings", true, WIDTH + Theme.px(50), Theme.px(410));
+        dialog = Dialogs.create(owner, "Settings", true, WIDTH + Theme.px(50), Theme.px(600));
         JPanel content = (JPanel) dialog.getContentPane();
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
 
@@ -92,6 +99,27 @@ final class SettingsDialog {
         preview.setPreferredSize(new Dimension(WIDTH, Theme.px(80)));
         preview.setMaximumSize(new Dimension(WIDTH, Theme.px(80)));
         content.add(preview);
+        content.add(Box.createVerticalStrut(Theme.px(14)));
+
+        JLabel background = new JLabel("Background");
+        background.setFont(Theme.font(Font.BOLD, 14f));
+        background.setForeground(Theme.TEXT);
+        background.setAlignmentX(JComponent.LEFT_ALIGNMENT);
+        content.add(background);
+        content.add(Box.createVerticalStrut(Theme.px(8)));
+        if (trayAvailable) {
+            backgroundToggle = new ToggleSwitch(saved.runInBackground());
+            content.add(toggleRow(backgroundToggle, "Keep running when I close the window",
+                    "PeerChat waits in the tray, so you still get messages. Use the tray icon to open or quit it."));
+        } else {
+            content.add(Dialogs.text("This system has no tray icon, so closing the window quits PeerChat.",
+                    WIDTH, Theme.MUTED, 12f));
+        }
+        if (autostart.isPresent()) {
+            content.add(Box.createVerticalStrut(Theme.px(10)));
+            loginToggle = new ToggleSwitch(autostart.get().isEnabled());
+            content.add(toggleRow(loginToggle, "Start PeerChat when I log in", "It starts hidden in the tray."));
+        }
         content.add(Box.createVerticalStrut(Theme.px(8)));
         content.add(error);
         content.add(Box.createVerticalGlue());
@@ -128,8 +156,45 @@ final class SettingsDialog {
         preview.repaint();
     }
 
+    /** A switch with a title and a short explanation next to it. */
+    private JPanel toggleRow(ToggleSwitch toggle, String title, String description) {
+        JPanel texts = new JPanel();
+        texts.setLayout(new BoxLayout(texts, BoxLayout.Y_AXIS));
+        texts.setOpaque(false);
+        JLabel heading = new JLabel(title);
+        heading.setFont(Theme.font(Font.PLAIN, 14f));
+        heading.setForeground(Theme.TEXT);
+        heading.setAlignmentX(JComponent.LEFT_ALIGNMENT);
+        texts.add(heading);
+        texts.add(Box.createVerticalStrut(Theme.px(2)));
+        JLabel text = Dialogs.text(description, WIDTH - Theme.px(66), Theme.MUTED, 12f);
+        text.setAlignmentX(JComponent.LEFT_ALIGNMENT);
+        texts.add(text);
+
+        JPanel holder = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        holder.setOpaque(false);
+        holder.add(toggle);
+        JPanel row = new JPanel(new BorderLayout(Theme.px(14), 0));
+        row.setOpaque(false);
+        row.add(holder, BorderLayout.WEST);
+        row.add(texts, BorderLayout.CENTER);
+        row.setAlignmentX(JComponent.LEFT_ALIGNMENT);
+        row.setMaximumSize(new Dimension(WIDTH, row.getPreferredSize().height));
+        return row;
+    }
+
     private void save() {
-        Settings settings = Settings.defaults().withUiScalePercent(slider.getValue());
+        if (autostart.isPresent() && loginToggle != null) {
+            try {
+                boolean wanted = loginToggle.isOn();
+                if (wanted != autostart.get().isEnabled()) autostart.get().setEnabled(wanted);
+            } catch (IOException e) {
+                Dialogs.setText(error, "Starting at log in could not be changed: " + e.getMessage(), WIDTH);
+                return;
+            }
+        }
+        Settings settings = loaded.withUiScalePercent(slider.getValue());
+        if (backgroundToggle != null) settings = settings.withRunInBackground(backgroundToggle.isOn());
         try {
             settings.save(dataDir);
         } catch (IOException e) {

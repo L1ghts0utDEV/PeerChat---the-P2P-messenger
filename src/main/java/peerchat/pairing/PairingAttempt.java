@@ -104,7 +104,9 @@ public final class PairingAttempt {
                     default -> PairResult.NO_SESSION;
                 };
             }
-            case Protocol.ERROR -> throw new PairingException("The other device reported an error: " + String.join(" ", reply.args()));
+            case Protocol.ERROR -> throw reply.isError(Protocol.ERR_UNKNOWN_COMMAND)
+                    ? PairingException.needsUpdate()
+                    : new PairingException("The other device reported an error: " + String.join(" ", reply.args()));
             default -> throw new ProtocolException("Unexpected reply: " + reply.command());
         }
     }

@@ -68,6 +68,7 @@ public final class MessageListView extends JComponent implements Scrollable {
         final boolean outgoing;
 
         List<String> lines = List.of();
+        int lineHeight;                       // a little taller when a line holds emoji pictures
         int x, y, width, height;
         String time = "";
         String status = "";
@@ -96,6 +97,8 @@ public final class MessageListView extends JComponent implements Scrollable {
 
     private final List<Row> rows = new ArrayList<>();
     private final Map<String, Row> byMessageId = new HashMap<>();
+    /** Why a message was not delivered, where the reason is known. Only kept while PeerChat runs. */
+    private final Map<String, String> failureNotes = new HashMap<>();
 
     private String meId = "";
     private Function<String, String> nameOf = id -> id;
@@ -111,6 +114,7 @@ public final class MessageListView extends JComponent implements Scrollable {
     public MessageListView() {
         setOpaque(true);
         setBackground(Theme.BG);
+        Emoji.preload();
         ToolTipManager.sharedInstance().registerComponent(this);
 
         MouseAdapter mouse = new MouseAdapter() {
@@ -185,11 +189,24 @@ public final class MessageListView extends JComponent implements Scrollable {
     public boolean updateStatus(StoredMessage message) {
         Row old = byMessageId.get(message.msgId());
         if (old == null) return false;
+        if (message.status() != MessageStatus.FAILED) failureNotes.remove(message.msgId());
         Row replacement = new Row(message, old.senderName, old.outgoing);
         rows.set(rows.indexOf(old), replacement);
         byMessageId.put(message.msgId(), replacement);
         markDirty();
         return true;
+    }
+
+    /** Shows a reason instead of "Not delivered" on a failed message, for example that the other PeerChat is too old. */
+    public void setFailureNote(String messageId, String note) {
+        failureNotes.put(messageId, note);
+        if (byMessageId.containsKey(messageId)) markDirty();
+    }
+
+    /** The delivery text drawn for a message after the last layout, or null if it is not shown. For tests. */
+    String statusTextOf(String messageId) {
+        Row row = byMessageId.get(messageId);
+        return row == null ? null : row.status;
     }
 
     public int messageCount() {
@@ -253,20 +270,23 @@ public final class MessageListView extends JComponent implements Scrollable {
                 continue;
             }
 
-            row.lines = TextWrapper.wrap(row.message.content(), maxBubble - 2 * PAD_X, text::stringWidth);
+            row.lines = TextWrapper.wrap(row.message.content(), maxBubble - 2 * PAD_X,
+                    line -> RichText.width(this::getFontMetrics, TEXT_FONT, line));
+            row.lineHeight = row.lines.stream().anyMatch(RichText::containsEmoji)
+                    ? Math.max(text.getHeight(), RichText.emojiSize(TEXT_FONT) + Theme.px(3)) : text.getHeight();
             int textWidth = 0;
             for (String line : row.lines) {
-                textWidth = Math.max(textWidth, text.stringWidth(line));
+                textWidth = Math.max(textWidth, RichText.width(this::getFontMetrics, TEXT_FONT, line));
             }
             describeStatus(row);
             int metaWidth = meta.stringWidth(row.time)
-                    + (row.status.isEmpty() ? 0 : Theme.px(8) + meta.stringWidth(row.status));
-            int nameWidth = row.senderName == null ? 0 : name.stringWidth(row.senderName);
+                    + (row.status.isEmpty() ? 0 : Theme.px(8) + TextRuns.width(this::getFontMetrics, META_FONT, row.status));
+            int nameWidth = row.senderName == null ? 0 : RichText.width(this::getFontMetrics, NAME_FONT, row.senderName);
             int contentWidth = Math.max(textWidth, Math.max(metaWidth, nameWidth));
 
             row.width = contentWidth + 2 * PAD_X;
             row.height = PAD_Y + (row.senderName == null ? 0 : name.getHeight() + 1)
-                    + row.lines.size() * text.getHeight() + 3 + meta.getHeight() + PAD_Y - 1;
+                    + row.lines.size() * row.lineHeight + 3 + meta.getHeight() + PAD_Y - 1;
 
             int gap;
             if (previous == null || previous.isDay()) gap = Theme.px(4);
@@ -312,7 +332,7 @@ public final class MessageListView extends JComponent implements Scrollable {
                 row.retryLink = true;
             }
             case FAILED -> {
-                row.status = "Not delivered \u00b7 Retry";
+                row.status = failureNotes.getOrDefault(m.msgId(), "Not delivered") + " \u00b7 Retry";
                 row.statusColor = new Color(0xFF9A94);
                 row.retryLink = true;
             }
@@ -397,15 +417,15 @@ public final class MessageListView extends JComponent implements Scrollable {
         if (row.senderName != null) {
             g.setFont(NAME_FONT);
             g.setColor(Theme.avatarColor(row.message.senderId()).brighter());
-            g.drawString(row.senderName, row.x + PAD_X, cursor + name.getAscent());
+            RichText.draw(g, row.senderName, row.x + PAD_X, cursor + name.getAscent());
             cursor += name.getHeight() + 1;
         }
 
         g.setFont(TEXT_FONT);
         g.setColor(row.outgoing ? Color.WHITE : Theme.TEXT);
         for (String line : row.lines) {
-            g.drawString(line, row.x + PAD_X, cursor + text.getAscent());
-            cursor += text.getHeight();
+            RichText.draw(g, line, row.x + PAD_X, cursor + (row.lineHeight - text.getHeight()) / 2 + text.getAscent());
+            cursor += row.lineHeight;
         }
 
         // time on the left, delivery status on the right end of the bottom line
@@ -413,9 +433,9 @@ public final class MessageListView extends JComponent implements Scrollable {
         int right = row.x + row.width - PAD_X;
         g.setFont(META_FONT);
         if (!row.status.isEmpty()) {
-            int statusWidth = meta.stringWidth(row.status);
+            int statusWidth = TextRuns.width(g, row.status);
             g.setColor(row.statusColor);
-            g.drawString(row.status, right - statusWidth, baseline);
+            TextRuns.draw(g, row.status, right - statusWidth, baseline);
             if (row.retryLink && row.retryRect != null) {
                 int retryWidth = meta.stringWidth("Retry");
                 g.drawLine(right - retryWidth, baseline + Theme.px(1), right, baseline + Theme.px(1));

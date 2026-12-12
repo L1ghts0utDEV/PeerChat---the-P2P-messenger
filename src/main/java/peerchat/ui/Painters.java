@@ -24,9 +24,9 @@ public final class Painters {
         g.setColor(Color.WHITE);
         g.setFont(Theme.fontPx(java.awt.Font.BOLD, diameter * 0.38f));
         FontMetrics fm = g.getFontMetrics();
-        int textX = x + (diameter - fm.stringWidth(text)) / 2;
+        int textX = x + (diameter - RichText.width(g, text)) / 2;
         int textY = y + (diameter - fm.getHeight()) / 2 + fm.getAscent();
-        g.drawString(text, textX, textY);
+        RichText.draw(g, text, textX, textY);
     }
 
     /** A pill with a number in it, for unread counts. Returns the width used. */

@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Listens for other PeerChat devices. Every connection carries one request line and gets one reply line.
@@ -203,6 +204,9 @@ public final class PeerServer implements AutoCloseable {
         workers.shutdownNow();
         try {
             acceptThread.join(1000);
+            // a request that is just being answered may still touch the database: wait for it, so that nothing runs
+            // any more once close() has returned
+            workers.awaitTermination(1000, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

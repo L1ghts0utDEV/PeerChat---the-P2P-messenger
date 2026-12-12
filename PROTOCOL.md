@@ -51,6 +51,32 @@ A listener drops connections that do not send a full line within 5 seconds, and 
 
 Every device has a permanent random ID in the form of a UUID (`95f27195-18cf-4b0c-8800-0ca07541c823`), created once at the first start and stored on that device. IDs are compared in lower case. Names are only for display and can change.
 
+## Compatibility between versions
+
+These rules hold for every app version 1.x. Version 0.7.0 already follows them.
+
+1. **`protocolVersion` stays `1`.** Nothing checks the number today. It would only change for a break that older devices
+   cannot cope with (a 2.0); the rules for that will be written when it happens.
+2. **Only add, never change.** A command that exists keeps its fields, their order, their meaning and its reply. New
+   features get new commands. The one exception is `HELLO`: it is not signed and only informational, so a later
+   version may add fields at its end. Every device reads the first four fields and ignores the rest.
+3. **An unknown command means "needs an update".** A device that does not know a command answers
+   `ERROR UNKNOWN_COMMAND <command>`. When a sender gets that answer for a command that is part of this protocol, it
+   tells the user that the other device needs a newer PeerChat, instead of showing a general failure. `HELLO` carries
+   no list of features: a device finds out whether another one understands something by trying it. (The local
+   commands `LOCAL_PING` and `LOCAL_SHOW` also answer `UNKNOWN_COMMAND`, to everybody who is not on this computer, on
+   purpose. That answer says nothing about versions.)
+4. **Devices older than 0.7.0** (still called HomeHub) cannot be taught this rule, so what they show when a newer
+   device refuses their plain `CHAT` is up to them.
+
+Frames from 0.7.0 that every 1.x device must keep understanding (they are checked by a test):
+
+```
+<- HELLO 95f27195-18cf-4b0c-8800-0ca07541c823 Laptop LINUX 1
+<- HELLO 95f27195-18cf-4b0c-8800-0ca07541c823 Laptop LINUX 1 1.0.0     (a field at the end: ignored)
+<- ERROR UNKNOWN_COMMAND CHATE
+```
+
 ## Commands
 
 ### WHOAMI
@@ -67,7 +93,7 @@ Asks a device who it is. No arguments. Used by the network scan and when pairing
 | `deviceId`       | the device's UUID                                                    |
 | `name`           | display name, for example the computer name                          |
 | `os`             | `WINDOWS`, `LINUX`, `MACOS`, `ANDROID` or `UNKNOWN`                  |
-| `protocolVersion`| `1` (stays `1`; the app version, not this field, tells whether a device speaks CHATE) |
+| `protocolVersion`| `1` (stays `1` for all 1.x versions, see Compatibility between versions) |
 
 The receiver of a HELLO must treat everything in it as untrusted: remove control characters from the name, cut it to 64 characters, and ignore a HELLO whose ID is not a valid UUID.
 
@@ -82,7 +108,7 @@ Any request can be answered with an error instead of its normal reply.
 | Code              | Meaning                                                                 |
 |-------------------|-------------------------------------------------------------------------|
 | `BAD_REQUEST`     | The line was malformed, too long, or arguments were missing or invalid. |
-| `UNKNOWN_COMMAND` | The command does not exist. The message is the command name.            |
+| `UNKNOWN_COMMAND` | The command does not exist here. The message is the command name. For a command that newer devices send, it means this device needs an update. |
 | `BUSY`            | Too many connections right now (in total, or from your address: more than 16 open at once or more than 100 new ones in 10 seconds). Try again later. |
 | `NOT_PAIRED`      | The sender is not paired here, or its signature is wrong (both look the same on purpose). |
 | `INTERNAL`        | The device had an internal problem.                                     |
@@ -201,8 +227,8 @@ example  command "CHAT" (only a name for this check; no such command exists any 
 
 The text of a message is **encrypted**, so somebody listening on the network sees only random-looking data. (Until app
 version 0.6 the command was the plain `CHAT`; it no longer exists. A device that receives `CHAT` answers
-`ERROR UNKNOWN_COMMAND`, and a device that does not know `CHATE` does the same, so both devices must run the same
-version before they can chat.)
+`ERROR UNKNOWN_COMMAND`, and a device that does not know `CHATE` does the same. The sender then tells its user that
+the other device needs an update. Devices from 0.7.0 on can chat with each other.)
 
 | Field        | Meaning                                                                                          |
 |--------------|--------------------------------------------------------------------------------------------------|
@@ -348,6 +374,18 @@ PRESENCE_QUERY  fields: idB                            -> ps_rhjkg5MHPNxz1wuQbqA
 LOCATE          fields: idB, bm9uY2UtMTIzNDU2Nzg       -> -8vfMm1yeKgGk5v4IiuoyocioW0BeJFAI1qhX0ybRWY
 LOCATE_OK       fields: idA, bm9uY2UtMTIzNDU2Nzg, Laptop, LINUX, 1
                                                        -> _otE61BS1jO28GEfu9MR5DSGtRhmCnjvw5NkhWT8jwU
+```
+
+## Local commands (this computer only)
+
+Two commands are not part of the protocol between devices. They let a second PeerChat on the same computer find the
+first one, so that starting PeerChat while it waits in the tray brings its window up instead of ending with "port in
+use". They are answered only when the request comes from a loopback address; every other sender gets
+`ERROR UNKNOWN_COMMAND`, exactly as for a command that does not exist.
+
+```
+LOCAL_PING      -> LOCAL_OK
+LOCAL_SHOW      -> LOCAL_OK      (the window comes up; a PeerChat without a window answers ERROR UNKNOWN_COMMAND)
 ```
 
 ## Planned (not final, not implemented yet)

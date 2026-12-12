@@ -34,6 +34,7 @@ import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -48,6 +49,7 @@ class MessagingServiceTest {
     Path tempDir;
 
     private final List<TestDevice> devices = new ArrayList<>();
+    private final List<PeerServer> oldServers = new ArrayList<>();
 
     /** A complete device: identity, database, server, pairing and messaging. */
     private final class TestDevice {
@@ -136,6 +138,7 @@ class MessagingServiceTest {
 
     @AfterEach
     void shutDown() {
+        for (PeerServer old : oldServers) old.close();
         for (TestDevice device : devices) {
             device.server.close();
             device.pairing.close();
@@ -395,6 +398,69 @@ class MessagingServiceTest {
         assertTrue(b.messages.history(a.id(), 10).isEmpty());
         assertTrue(b.received.isEmpty());
         assertTrue(a.peers.isPaired(b.id()), "an unsigned complaint must not remove the pairing by itself");
+    }
+
+    /** Replaces the server of a device by one of an older PeerChat: it says who it is but does not know CHATE. */
+    private PeerServer turnIntoOldDevice(TestDevice device) throws Exception {
+        int port = device.port();
+        device.goOffline();
+        PeerServer old = new PeerServer(port, 1000);
+        CoreHandlers.register(old, device.identity);
+        old.start();
+        oldServers.add(old);
+        return old;
+    }
+
+    @Test
+    void aDeviceWhichDoesNotKnowChateIsReportedAsNeedingAnUpdate() throws Exception {
+        TestDevice a = device("A");
+        TestDevice b = device("B");
+        pair(a, b);
+        AtomicInteger lookups = new AtomicInteger();
+        a.locator = deviceId -> {
+            lookups.incrementAndGet();
+            return Optional.empty();
+        };
+        turnIntoOldDevice(b);
+
+        SendHandle handle = a.messaging.send(b.id(), "hello old friend");
+        DeliveryReport report = finish(handle);
+        assertEquals(MessageStatus.FAILED, report.status());
+        assertEquals(DeliveryResult.NEEDS_UPDATE, report.results().get(b.id()));
+        assertEquals(0, lookups.get(), "an answer from the device is no reason to look for a new address");
+        assertEquals(MessageStatus.FAILED, a.messages.find(handle.message().msgId()).orElseThrow().status());
+    }
+
+    @Test
+    void aMessageGoesThroughWhenTheOldDeviceHasBeenUpdated() throws Exception {
+        TestDevice a = device("A");
+        TestDevice b = device("B");
+        pair(a, b);
+        int bPort = b.port();
+        PeerServer old = turnIntoOldDevice(b);
+        SendHandle handle = a.messaging.send(b.id(), "update me");
+        assertEquals(DeliveryResult.NEEDS_UPDATE, finish(handle).results().get(b.id()));
+
+        old.close();
+        b.comeBackOnline(bPort);
+        assertEquals(MessageStatus.DELIVERED, finish(a.messaging.retry(handle.message().msgId())).status());
+        assertEquals("update me", b.nextReceived().content());
+    }
+
+    @Test
+    void aBroadcastWithOneOldDeviceIsPartialAndNamesIt() throws Exception {
+        TestDevice a = device("A");
+        TestDevice b = device("B");
+        TestDevice c = device("C");
+        pair(a, b);
+        pair(a, c);
+        turnIntoOldDevice(b);
+
+        DeliveryReport report = finish(a.messaging.send(Rooms.EVERYONE, "news"));
+        assertEquals(MessageStatus.PARTIAL, report.status());
+        assertEquals(DeliveryResult.NEEDS_UPDATE, report.results().get(b.id()));
+        assertEquals(DeliveryResult.DELIVERED, report.results().get(c.id()));
+        assertEquals("news", c.nextReceived().content());
     }
 
     @Test

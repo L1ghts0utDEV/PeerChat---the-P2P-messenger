@@ -38,6 +38,15 @@ class SessionBusIntegrationTest {
         try {
             for (int i = 0; i < 50 && !Files.exists(socket); i++) Thread.sleep(100);
             assumeTrue(Files.exists(socket), "the test bus did not start");
+            // the socket file appears a moment before the daemon listens on it
+            for (int i = 0; i < 100; i++) {
+                try (java.nio.channels.SocketChannel probe = java.nio.channels.SocketChannel.open(java.net.StandardProtocolFamily.UNIX)) {
+                    probe.connect(java.net.UnixDomainSocketAddress.of(socket));
+                    break;
+                } catch (java.io.IOException notYet) {
+                    Thread.sleep(50);
+                }
+            }
 
             monitor = new ProcessBuilder("dbus-monitor", "--address", "unix:path=" + socket,
                     "type='signal',interface='com.canonical.Unity.LauncherEntry'")

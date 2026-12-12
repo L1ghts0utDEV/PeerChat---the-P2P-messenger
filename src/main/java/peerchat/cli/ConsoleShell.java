@@ -330,6 +330,7 @@ public final class ConsoleShell {
             case DELIVERED -> "delivered";
             case UNREACHABLE -> "could not be reached (is PeerChat running there?)";
             case NOT_PAIRED -> "no longer recognises this pairing (unpair and pair again)";
+            case NEEDS_UPDATE -> "runs an older PeerChat and needs an update";
             case ERROR -> "answered with an error";
         };
     }

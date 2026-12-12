@@ -121,6 +121,7 @@ public final class PairingService implements AutoCloseable {
         Frame reply = PeerClient.request(host, port, Frame.of(Protocol.PAIR_REQ, me.deviceId(), me.deviceName(),
                 me.os().name(), myKeyText, String.valueOf(myPort)));
 
+        if (reply.isError(Protocol.ERR_UNKNOWN_COMMAND)) throw PairingException.needsUpdate();
         if (reply.command().equals(Protocol.ERROR)) {
             String code = reply.argCount() > 0 ? reply.arg(0) : "";
             if (code.equals(Protocol.ERR_BUSY)) {

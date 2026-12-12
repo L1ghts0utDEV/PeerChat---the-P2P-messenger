@@ -40,7 +40,8 @@ class ThemeTest {
     @Test
     void fontsGrowWithTheScaleUnlessTheSizeIsAlreadyScaled() {
         Theme.setScale(2.0);
-        assertEquals(28f, Theme.font(Font.PLAIN, 14f).getSize2D());
-        assertEquals(14f, Theme.fontPx(Font.PLAIN, 14f).getSize2D());
+        float factor = Fonts.sizeFactor(); // Comic Neue is drawn a little larger than the size asked for
+        assertEquals(28f * factor, Theme.font(Font.PLAIN, 14f).getSize2D(), 0.01f);
+        assertEquals(14f * factor, Theme.fontPx(Font.PLAIN, 14f).getSize2D(), 0.01f);
     }
 }

@@ -1,12 +1,14 @@
 package peerchat;
 
 import peerchat.app.AppRuntime;
+import peerchat.app.SingleInstance;
 import peerchat.cli.ConsoleMessageListener;
 import peerchat.cli.ConsolePairingListener;
 import peerchat.cli.ConsoleShell;
 import peerchat.core.AppConfig;
 import peerchat.core.Settings;
 import peerchat.core.Version;
+import peerchat.net.Protocol;
 import peerchat.ui.Look;
 import peerchat.ui.LinuxWindowClass;
 import peerchat.ui.MainWindow;
@@ -32,6 +34,9 @@ public final class Main {
         }
 
         boolean useWindow = !config.console() && !GraphicsEnvironment.isHeadless();
+        if (useWindow && SingleInstance.ask(config.port(), config.hidden() ? Protocol.LOCAL_PING : Protocol.LOCAL_SHOW)) {
+            return; // PeerChat already runs here: it was asked to show its window (a hidden start leaves it alone)
+        }
         if (useWindow) {
             System.setProperty("awt.useSystemAAFontSettings", "on");
             System.setProperty("swing.aatext", "true");
@@ -57,7 +62,11 @@ public final class Main {
 
         if (useWindow) {
             Runtime.getRuntime().addShutdownHook(new Thread(runtime::close));
-            SwingUtilities.invokeLater(() -> new MainWindow(runtime).open());
+            SwingUtilities.invokeLater(() -> {
+                MainWindow window = new MainWindow(runtime);
+                if (config.hidden()) window.openHidden();
+                else window.open();
+            });
         } else {
             runConsole(runtime);
         }

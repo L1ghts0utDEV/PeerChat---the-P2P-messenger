@@ -49,6 +49,32 @@ class MessageListViewTest {
     }
 
     @Test
+    void aFailedMessageShowsItsReasonUntilItIsSentAgain() {
+        MessageListView view = view(600);
+        long now = System.currentTimeMillis();
+        StoredMessage failed = message("1", "me", "hello", now, MessageStatus.FAILED);
+        view.setMessages(List.of(failed));
+        paint(view);
+        assertEquals("Not delivered \u00b7 Retry", view.statusTextOf("1"));
+
+        view.setFailureNote("1", "Their PeerChat needs an update");
+        paint(view);
+        assertEquals("Their PeerChat needs an update \u00b7 Retry", view.statusTextOf("1"));
+        assertTrue(retryLinksFound(view).contains("1"), "the Retry link must stay");
+
+        view.updateStatus(failed); // the same status arriving again must not drop the reason
+        paint(view);
+        assertEquals("Their PeerChat needs an update \u00b7 Retry", view.statusTextOf("1"));
+
+        view.updateStatus(message("1", "me", "hello", now, MessageStatus.PENDING)); // sent again
+        paint(view);
+        assertEquals("sending\u2026", view.statusTextOf("1"));
+        view.updateStatus(failed);
+        paint(view);
+        assertEquals("Not delivered \u00b7 Retry", view.statusTextOf("1"));
+    }
+
+    @Test
     void heightGrowsWithEveryMessage() {
         MessageListView view = view(600);
         long now = System.currentTimeMillis();

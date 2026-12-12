@@ -41,7 +41,7 @@ public class RoundedButton extends JButton {
     public Dimension getPreferredSize() {
         if (circle) return super.getPreferredSize();
         FontMetrics fm = getFontMetrics(getFont());
-        return new Dimension(fm.stringWidth(getText()) + Theme.px(36), Theme.px(36));
+        return new Dimension(TextRuns.width(this::getFontMetrics, getFont(), getText()) + Theme.px(36), Theme.px(36));
     }
 
     @Override
@@ -57,7 +57,7 @@ public class RoundedButton extends JButton {
         g.setColor(isEnabled() ? getForeground() : Theme.MUTED);
         g.setFont(getFont());
         FontMetrics fm = g.getFontMetrics();
-        g.drawString(getText(), (getWidth() - fm.stringWidth(getText())) / 2,
+        TextRuns.draw(g, getText(), (getWidth() - TextRuns.width(g, getText())) / 2,
                 (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
         g.dispose();
     }

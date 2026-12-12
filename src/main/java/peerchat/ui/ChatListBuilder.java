@@ -33,6 +33,16 @@ public final class ChatListBuilder {
     public static List<ChatEntry> build(String meId, List<Peer> peers, Map<String, StoredMessage> lastByRoom,
                                         Map<String, Integer> unread, Function<String, String> nameOf,
                                         Predicate<String> online) {
+        return build(meId, peers, lastByRoom, unread, nameOf, online, deviceId -> null);
+    }
+
+    /**
+     * As above; {@code nicknameOf} gives the private nickname of a device, or null. A nickname replaces the device's
+     * name in the list and in the header, and the real name moves to the small text so it is still known which device it is.
+     */
+    public static List<ChatEntry> build(String meId, List<Peer> peers, Map<String, StoredMessage> lastByRoom,
+                                        Map<String, Integer> unread, Function<String, String> nameOf,
+                                        Predicate<String> online, Function<String, String> nicknameOf) {
         List<ChatEntry> entries = new ArrayList<>();
         entries.add(entry(Rooms.SELF, ChatEntry.Kind.SELF, "Notes to self", "Only on this device", null,
                 lastByRoom, unread, meId, nameOf));
@@ -45,8 +55,10 @@ public final class ChatListBuilder {
         for (Peer peer : peers) {
             String subtitle = peer.os().name().charAt(0) + peer.os().name().substring(1).toLowerCase()
                     + " \u00b7 " + peer.lastIp();
-            ChatEntry device = entry(peer.deviceId(), ChatEntry.Kind.DEVICE, peer.name(), subtitle, peer, lastByRoom,
-                    unread, meId, nameOf);
+            String nickname = nicknameOf.apply(peer.deviceId());
+            if (nickname != null) subtitle = peer.name() + " \u00b7 " + subtitle;
+            ChatEntry device = entry(peer.deviceId(), ChatEntry.Kind.DEVICE, nickname != null ? nickname : peer.name(),
+                    subtitle, peer, lastByRoom, unread, meId, nameOf);
             devices.add(new ChatEntry(device.roomId(), device.kind(), device.title(), device.subtitle(), device.os(),
                     device.preview(), device.lastTime(), device.unread(), online.test(peer.deviceId())));
         }
@@ -80,6 +92,6 @@ public final class ChatListBuilder {
     static String oneLine(String text) {
         String flat = text.replaceAll("\\s+", " ").strip();
         if (flat.codePointCount(0, flat.length()) <= PREVIEW_CHARS) return flat;
-        return flat.substring(0, flat.offsetByCodePoints(0, PREVIEW_CHARS)) + "\u2026";
+        return flat.substring(0, RichText.cutPoint(flat, PREVIEW_CHARS)) + "\u2026";
     }
 }

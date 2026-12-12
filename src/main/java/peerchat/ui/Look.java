@@ -27,6 +27,11 @@ public final class Look {
         if (installed) return;
         installed = true;
         try {
+            if (Fonts.loaded()) {
+                // FlatLaf's own parts (menus, text fields) use the same font, scaled by FlatLaf itself
+                Class.forName("com.formdev.flatlaf.FlatLaf").getMethod("setPreferredFontFamily", String.class)
+                        .invoke(null, Fonts.FAMILY);
+            }
             Class.forName("com.formdev.flatlaf.FlatDarkLaf").getMethod("setup").invoke(null);
         } catch (ReflectiveOperationException | LinkageError e) {
             // keep the default look

@@ -36,7 +36,7 @@ final class MessageNotifier {
     static String preview(String text) {
         String oneLine = text.replaceAll("\\s+", " ").strip();
         if (oneLine.codePointCount(0, oneLine.length()) <= MAX_BODY_CHARS) return oneLine;
-        int end = oneLine.offsetByCodePoints(0, MAX_BODY_CHARS - 1);
+        int end = RichText.cutPoint(oneLine, MAX_BODY_CHARS - 1);
         return oneLine.substring(0, end).stripTrailing() + "\u2026";
     }
 

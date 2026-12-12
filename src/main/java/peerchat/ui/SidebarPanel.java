@@ -35,7 +35,7 @@ public final class SidebarPanel extends JPanel {
     private static final int ROW_HEIGHT = Theme.px(68);
 
     private final DefaultListModel<ChatEntry> model = new DefaultListModel<>();
-    private final JList<ChatEntry> list = new JList<>(model);
+    private final JList<ChatEntry> list = new ChatList(model);
     private final JLabel footer = new JLabel(" ");
     private final String deviceName;
 
@@ -43,6 +43,7 @@ public final class SidebarPanel extends JPanel {
     private int hoverIndex = -1;
     private Consumer<ChatEntry> selectionHandler = entry -> { };
     private Consumer<ChatEntry> unpairHandler = entry -> { };
+    private Consumer<ChatEntry> nicknameHandler = entry -> { };
     private Consumer<java.awt.Component> menuHandler = anchor -> { };
 
     public SidebarPanel(String deviceName, Runnable onAddDevice) {
@@ -118,6 +119,10 @@ public final class SidebarPanel extends JPanel {
         this.unpairHandler = handler;
     }
 
+    public void onNickname(Consumer<ChatEntry> handler) {
+        this.nicknameHandler = handler;
+    }
+
     public void setFooter(String text) {
         footer.setText(text);
     }
@@ -146,10 +151,33 @@ public final class SidebarPanel extends JPanel {
         ChatEntry entry = model.get(index);
         if (entry.kind() != ChatEntry.Kind.DEVICE) return;
         JPopupMenu menu = new JPopupMenu();
+        JMenuItem nickname = new JMenuItem("Nickname\u2026");
+        nickname.addActionListener(a -> nicknameHandler.accept(entry));
+        menu.add(nickname);
         JMenuItem unpair = new JMenuItem("Unpair " + entry.title() + "\u2026");
         unpair.addActionListener(a -> unpairHandler.accept(entry));
         menu.add(unpair);
         menu.show(list, e.getX(), e.getY());
+    }
+
+    /**
+     * The list of chats. A JList treats the empty space below the last row as part of the last row (a click there
+     * selects it, a right click opens its menu); here that space belongs to no row.
+     */
+    static final class ChatList extends JList<ChatEntry> {
+        private static final long serialVersionUID = 1L;
+
+        ChatList(javax.swing.ListModel<ChatEntry> model) {
+            super(model);
+        }
+
+        @Override
+        public int locationToIndex(java.awt.Point location) {
+            int index = super.locationToIndex(location);
+            if (index < 0) return -1;
+            java.awt.Rectangle cell = getCellBounds(index, index);
+            return cell != null && cell.contains(location) ? index : -1;
+        }
     }
 
     // ------------------------------------------------------------------ pieces
@@ -186,7 +214,7 @@ public final class SidebarPanel extends JPanel {
             g.drawString("PeerChat", Theme.px(18), Theme.px(36));
             g.setFont(Theme.font(Font.PLAIN, 12f));
             g.setColor(Theme.MUTED);
-            g.drawString(deviceName, Theme.px(18), Theme.px(56));
+            RichText.draw(g, deviceName, Theme.px(18), Theme.px(56));
             g.setColor(Theme.DIVIDER);
             g.fillRect(0, getHeight() - Theme.px(1), getWidth(), Theme.px(1));
             g.dispose();
@@ -266,23 +294,17 @@ public final class SidebarPanel extends JPanel {
 
             g.setFont(Theme.font(Font.BOLD, 14f));
             g.setColor(Theme.TEXT);
-            g.drawString(clip(g.getFontMetrics(), entry.title(), rightEdge - textX - timeWidth - Theme.px(10)), textX, Theme.px(29));
+            RichText.draw(g, clip(g, entry.title(), rightEdge - textX - timeWidth - Theme.px(10)), textX, Theme.px(29));
 
             g.setFont(Theme.font(Font.PLAIN, 12f));
             g.setColor(Theme.MUTED);
             String second = entry.preview().isEmpty() ? entry.subtitle() : entry.preview();
-            g.drawString(clip(g.getFontMetrics(), second, rightEdge - textX - badgeWidth), textX, Theme.px(49));
+            RichText.draw(g, clip(g, second, rightEdge - textX - badgeWidth), textX, Theme.px(49));
             g.dispose();
         }
 
-        private String clip(FontMetrics fm, String text, int maxWidth) {
-            if (fm.stringWidth(text) <= maxWidth) return text;
-            String ellipsis = "\u2026";
-            int end = text.length();
-            while (end > 0 && fm.stringWidth(text.substring(0, end) + ellipsis) > maxWidth) {
-                end--;
-            }
-            return text.substring(0, end).stripTrailing() + ellipsis;
+        private String clip(Graphics2D g, String text, int maxWidth) {
+            return RichText.clip(g, text, maxWidth);
         }
     }
 

@@ -56,27 +56,37 @@ public final class Theme {
         return AVATAR_COLORS[Math.floorMod(key.hashCode(), AVATAR_COLORS.length)];
     }
 
-    /** The logical "SansSerif" font is used on purpose: Java falls back to other fonts for symbols and emoji. */
+    /** The window font: Comic Neue, bundled in the jar (see {@link Fonts}). Text with other characters goes through {@link TextRuns}. */
     public static Font font(int style, float size) {
         return fontPx(style, size * scale);
     }
 
     /** A font of exactly this size, without the window scale (for sizes that were already scaled). */
     public static Font fontPx(int style, float size) {
-        return new Font(Font.SANS_SERIF, style, 12).deriveFont(style, size);
+        return Fonts.font(style, size);
     }
 
-    /** One or two capital letters for an avatar. */
+    /** One or two capital letters for an avatar. An emoji counts as one letter and is kept whole. */
     public static String initials(String name) {
         String trimmed = name.strip();
         if (trimmed.isEmpty()) return "?";
         String[] parts = trimmed.split("[\\s_-]+");
         StringBuilder letters = new StringBuilder();
+        int count = 0;
         for (String part : parts) {
             if (part.isEmpty()) continue;
-            letters.appendCodePoint(Character.toUpperCase(part.codePointAt(0)));
-            if (letters.codePointCount(0, letters.length()) == 2) break;
+            letters.append(firstClusterUpper(part));
+            if (++count == 2) break;
         }
         return letters.length() == 0 ? "?" : letters.toString();
+    }
+
+    private static String firstClusterUpper(String part) {
+        int[] ends = RichText.clusterEnds(part);
+        String cluster = ends.length == 0 ? part : part.substring(0, ends[0]);
+        if (cluster.codePointCount(0, cluster.length()) == 1) {
+            return new String(Character.toChars(Character.toUpperCase(cluster.codePointAt(0))));
+        }
+        return cluster.toUpperCase(java.util.Locale.ROOT);
     }
 }

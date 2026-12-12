@@ -496,7 +496,7 @@ final class AddDeviceDialog {
             g.setClip(0, 0, textRight, getHeight());
             g.setFont(Theme.font(Font.BOLD, 14f));
             g.setColor(Theme.TEXT);
-            g.drawString(info.name(), Theme.px(62), Theme.px(25));
+            RichText.draw(g, info.name(), Theme.px(62), Theme.px(25));
             g.setFont(Theme.font(Font.PLAIN, 12f));
             g.setColor(Theme.MUTED);
             String os = info.os().name().equals("UNKNOWN") ? "Unknown system" : capitalise(info.os().name());

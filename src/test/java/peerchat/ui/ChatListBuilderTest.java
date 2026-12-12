@@ -132,4 +132,17 @@ class ChatListBuilderTest {
         List<ChatEntry> entries = ChatListBuilder.build(ME, List.of(peer("anna", "Anna")), Map.of(), Map.of(), NAMES);
         assertTrue(entries.stream().noneMatch(ChatEntry::online));
     }
+
+    @Test
+    void aNicknameReplacesTheNameAndTheRealNameMovesToTheSmallText() {
+        List<Peer> peers = List.of(peer("anna", "Anna's PC"), peer("ben", "Ben"));
+        List<ChatEntry> entries = ChatListBuilder.build(ME, peers, Map.of(), Map.of(), NAMES, id -> false,
+                id -> id.equals("anna") ? "Mum" : null);
+        ChatEntry anna = entries.stream().filter(e -> e.roomId().equals("anna")).findFirst().orElseThrow();
+        ChatEntry ben = entries.stream().filter(e -> e.roomId().equals("ben")).findFirst().orElseThrow();
+        assertEquals("Mum", anna.title());
+        assertTrue(anna.subtitle().startsWith("Anna's PC \u00b7 "), anna.subtitle());
+        assertEquals("Ben", ben.title());
+        assertTrue(ben.subtitle().startsWith("Linux"), ben.subtitle());
+    }
 }
