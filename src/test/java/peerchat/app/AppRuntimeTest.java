@@ -101,6 +101,9 @@ class AppRuntimeTest {
 
     @Test
     void closingStopsEveryPeerChatThread() throws Exception {
+        // Threads that already exist belong to somebody else (for example another test in the same JVM),
+        // so only the ones this runtime adds are counted.
+        java.util.List<String> before = peerChatThreads();
         int port;
         try (java.net.ServerSocket probe = new java.net.ServerSocket(0)) {
             port = probe.getLocalPort();
@@ -108,14 +111,22 @@ class AppRuntimeTest {
         peerchat.core.AppConfig config = peerchat.core.AppConfig.parse(new String[] {
                 "--port", String.valueOf(port), "--data-dir", dir.resolve("threads").toString(), "--name", "Threads"});
         AppRuntime runtime = AppRuntime.start(config);
-        assertTrue(peerChatThreads().size() >= 2, "the accept and timer threads are running: " + peerChatThreads());
+        assertTrue(threadsSince(before).size() >= 2,
+                "the accept and timer threads are running: " + threadsSince(before));
         runtime.close();
 
         long end = System.currentTimeMillis() + 3000;
-        while (!peerChatThreads().isEmpty() && System.currentTimeMillis() < end) {
+        while (!threadsSince(before).isEmpty() && System.currentTimeMillis() < end) {
             Thread.sleep(50);
         }
-        assertEquals(java.util.List.of(), peerChatThreads(), "threads still running after close");
+        assertEquals(java.util.List.of(), threadsSince(before), "threads still running after close");
+    }
+
+    /** The PeerChat threads that are alive now and were not in {@code before}. */
+    private static java.util.List<String> threadsSince(java.util.List<String> before) {
+        java.util.List<String> now = new java.util.ArrayList<>(peerChatThreads());
+        before.forEach(now::remove); // removes one entry per name, so duplicates are handled
+        return now;
     }
 
     private static java.util.List<String> peerChatThreads() {
