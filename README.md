@@ -151,7 +151,15 @@ One other address may have at most 16 connections open at once and 100 new ones 
 `ERROR BUSY`. Normal use never gets near that.
 
 ## Install on Windows
-Needs Java 21 or newer (for example Temurin 21 from https://adoptium.net). Put `peerchat.jar` (from `mvn package
+The easy way is the setup program, `PeerChat-Setup-<version>.exe`, from the
+[Releases](https://github.com/L1ghts0utDEV/PeerChat---the-P2P-messenger/releases) page. It brings its own Java, so
+nothing else has to be installed. It installs for the current user only (no administrator rights), adds **PeerChat**
+to the Start menu and to Settings > Apps, and updates an older PeerChat when you run it again; if PeerChat is
+running, the setup asks to close it. A PeerChat installed with `install.bat` is replaced, and its entry under
+Settings > Apps is removed. To install for all users, start the setup from a command line with `/ALLUSERS`. The setup
+program is not signed, so Windows may show a warning first (**More info**, then **Run anyway**).
+
+**With a script instead** (needs Java 21 or newer, for example Temurin 21 from https://adoptium.net). Put `peerchat.jar` (from `mvn package
 -DskipTests`, in `target`) next to `packaging/windows/install.bat`, or build in place, then double-click
 `install.bat`. It copies the program to `%LOCALAPPDATA%\PeerChat`, adds **PeerChat** to the Start menu and to
 Settings > Apps. No administrator rights are needed. Run it again to update; if it says PeerChat is running, close
@@ -162,7 +170,7 @@ it first. The Java location is stored in the Start menu entry, so run the instal
 not affected. There is no need to turn Smart App Control off.
 
 The first time PeerChat starts, Windows Firewall asks whether Java may use the network: allow it on private
-networks. To remove PeerChat, use Settings > Apps or `uninstall.bat`; your chats and keys stay in
+networks. To remove PeerChat, use Settings > Apps (or `uninstall.bat` after a script install); your chats and keys stay in
 `C:\Users\<you>\.peerchat`.
 
 ## Known limitations
@@ -181,7 +189,7 @@ networks. To remove PeerChat, use Settings > Apps or `uninstall.bat`; your chats
 - The tray icon talks to the desktop directly on KDE Plasma (and on GNOME with the AppIndicator extension). On other
   systems it uses Java's own tray support, which depends on the desktop; if no icon shows up, turn off "Keep running
   when I close the window" in Settings.
-- The Windows installer is a script (it needs Java 21 installed), not a setup program with Java included.
+- The Windows setup program is not code-signed, so Windows may warn before running it. The script installer (`install.bat`) needs Java 21 installed.
 
 See [TESTING.md](TESTING.md) for what has been tested on real devices and what has not.
 

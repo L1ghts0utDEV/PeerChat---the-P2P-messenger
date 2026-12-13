@@ -14,7 +14,7 @@ Linux with KDE Plasma and Windows, several devices on one home network:
 - Ghost Mode: a ghost does not show up in "Add a device", not even for paired devices
 - the taskbar icon sits in the same place as the menu entry (KDE)
 - the unread badge on the taskbar icon (KDE and Windows)
-- the Windows installer: install, update while running, uninstall
+- the Windows script installer (`install.bat`): install, update while running, uninstall
 - emoji as pictures in bubbles, the chat list, the header and avatars; a long run of emoji wraps correctly
 
 ## Not tested yet
@@ -50,3 +50,12 @@ Linux with KDE Plasma and Windows, several devices on one home network:
   real name back, and the nickname must still be there after restarting PeerChat.
 - **Smart App Control and `install.bat`.** The "Unblock" steps in the README are from Microsoft's description of how
   the block works and have not been tried on a PC that has Smart App Control on.
+- **The setup program (`PeerChat-Setup-<version>.exe`).** GitHub builds it (Actions > windows installer); nobody has
+  run it yet. Try it on a PC without Java and on one with Java: install (no administrator prompt), start PeerChat
+  from the Start menu, **pair with another device** (pairing fails if the bundled Java lacks the `jdk.crypto.ec`
+  module), close to the tray and wake it again, switch on "start at log in" and log in again. Then run a newer setup
+  over it while PeerChat is running (it must ask to close it); run it over an `install.bat` install (the old entry
+  under Settings > Apps must disappear, and "start at log in" has to be switched on again if it was on); uninstall
+  from Settings > Apps (the chats in `.peerchat` stay, the start-up entry goes); and `PeerChat-Setup-<version>.exe
+  /ALLUSERS` from a command line (installs to Program Files and asks for administrator rights). Also note what
+  Windows says about an unsigned download (SmartScreen, and Smart App Control where it is on).

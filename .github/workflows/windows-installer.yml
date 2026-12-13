@@ -1,0 +1,97 @@
+name: windows installer
+
+# Builds PeerChat-Setup-<version>.exe, the setup program for Windows (it brings its own Java, so nothing else needs
+# to be installed on the PC).
+#
+# Two ways to run it:
+#  - Actions > windows installer > Run workflow. Type a release tag such as v0.9.0 to attach the .exe to that
+#    release, or leave the field empty to only get the .exe as a download from the finished run (kept for 14 days).
+#  - Publishing a release with a tag that starts with "v" (for example "gh release create v1.0.0 ...") builds it and
+#    attaches it to that release by itself.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Attach the .exe to this existing release (for example v0.9.0). Leave empty to skip."
+        required: false
+        default: ""
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Read the version from pom.xml
+        id: version
+        shell: pwsh
+        run: |
+          [xml]$pom = Get-Content pom.xml
+          $version = $pom.project.version
+          if (-not $version) { throw "No version found in pom.xml" }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      # The tests run on every push in test.yml (on Linux, with a virtual screen), so they are skipped here.
+      - name: Build peerchat.jar
+        run: mvn -B -DskipTests package
+
+      # A small Java 21 runtime that goes into the installer. java.se holds everything the program and its libraries
+      # may use. jdk.crypto.ec must be named on its own: without it the program starts, but pairing fails. (In Java 22
+      # and newer that module no longer exists, because its code moved into java.base. Then remove it from this line.)
+      - name: Build the Java runtime for the installer
+        shell: pwsh
+        run: |
+          jlink --module-path "$env:JAVA_HOME\jmods" `
+            --add-modules java.se,jdk.crypto.ec,jdk.unsupported,jdk.localedata `
+            --strip-debug --no-header-files --no-man-pages --compress zip-6 `
+            --output build\runtime
+          if ($LASTEXITCODE -ne 0) { throw "jlink failed" }
+          $modules = & build\runtime\bin\java.exe --list-modules
+          if (-not ($modules -match "jdk\.crypto\.ec")) { throw "The runtime has no jdk.crypto.ec module" }
+          if (-not (Test-Path build\runtime\bin\javaw.exe)) { throw "The runtime has no javaw.exe" }
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build the installer
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $iscc = Get-ChildItem -Path "C:\Program Files (x86)\Inno Setup*\ISCC.exe", "C:\Program Files\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe (Inno Setup) was not found" }
+          & $iscc.FullName "/DMyAppVersion=$env:VERSION" packaging\windows\peerchat.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+          if (-not (Test-Path "dist\PeerChat-Setup-$env:VERSION.exe")) { throw "The installer was not created" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PeerChat-Setup
+          path: dist/PeerChat-Setup-*.exe
+          if-no-files-found: error
+
+      - name: Attach the installer to the release
+        if: github.event_name == 'push' || inputs.release_tag != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+        run: |
+          $file = (Get-ChildItem dist\PeerChat-Setup-*.exe | Select-Object -First 1).FullName
+          gh release upload $env:TAG $file --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Could not attach the installer to release $env:TAG (does it exist?)" }
