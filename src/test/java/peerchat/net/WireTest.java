@@ -32,7 +32,7 @@ class WireTest {
 
     @Test
     void roundTripWorksForDifficultText() throws IOException {
-        for (String text : new String[] {"", " ", "Armaan's Laptop", "ä ö ü ß", "日本語", "😀 emoji", "100%",
+        for (String text : new String[] {"", " ", "Guest's Laptop", "ä ö ü ß", "日本語", "😀 emoji", "100%",
                 "a+b", "line\nbreak", "key=value&x=y", "%41", "tab\there"}) {
             assertEquals(text, Wire.decode(Wire.encode(text)), text);
         }

@@ -1,7 +1,6 @@
 # PeerChat
 
-Peer-to-peer messenger for the home network: no internet, no accounts. Version 0.7.0 (step 7: encrypted messages,
-private data folder, KDE packaging, notifications).
+Peer-to-peer messenger for the home network: no internet, no accounts. Version 0.9.0 (pre-release, close to 1.0.0).
 The wire protocol is described in `PROTOCOL.md`.
 Source: https://github.com/L1ghts0utDEV/PeerChat---the-P2P-messenger
 

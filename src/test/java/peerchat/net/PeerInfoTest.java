@@ -53,6 +53,6 @@ class PeerInfoTest {
         assertEquals("Evilname", PeerInfo.cleanName("Evil\u0000\u001bname"));
         assertEquals("a".repeat(64), PeerInfo.cleanName("a".repeat(500)));
         assertEquals("😀".repeat(64), PeerInfo.cleanName("😀".repeat(100)));
-        assertEquals("Armaan's PC", PeerInfo.cleanName("  Armaan's PC  "));
+        assertEquals("Guest's PC", PeerInfo.cleanName("  Guest's PC  "));
     }
 }

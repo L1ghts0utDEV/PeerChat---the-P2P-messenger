@@ -93,7 +93,7 @@ public class Harness {
 
         // add-device dialog with injected scan results
         PeerInfo p1 = new PeerInfo(bId, "Desktop", OsType.LINUX, "192.168.178.58", 1);
-        PeerInfo p2 = new PeerInfo("5b0f2f7a-1c2d-4e3f-8a9b-0c1d2e3f4a5b", "Anna's Laptop", OsType.WINDOWS, "192.168.178.77", 1);
+        PeerInfo p2 = new PeerInfo("5b0f2f7a-1c2d-4e3f-8a9b-0c1d2e3f4a5b", "Laptop", OsType.WINDOWS, "192.168.178.77", 1);
         PeerInfo p3 = new PeerInfo("6c1a3a8b-2d3e-4f40-9b0c-1d2e3f4a5b6c", "Pixel 8", OsType.ANDROID, "192.168.178.91", 1);
         AddDeviceDialog add = new AddDeviceDialog(win.frame(), a, found -> {
             try { Thread.sleep(500); found.accept(p3); Thread.sleep(400); found.accept(p1); Thread.sleep(2500); found.accept(p2); Thread.sleep(300); } catch (InterruptedException e) { }

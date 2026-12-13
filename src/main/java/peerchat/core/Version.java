@@ -4,5 +4,5 @@ package peerchat.core;
 public final class Version {
     private Version() {}
 
-    public static final String CURRENT = "0.7.0";
+    public static final String CURRENT = "0.9.0";
 }
