@@ -78,7 +78,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
           if (-not (Test-Path "dist\PeerChat-Setup-$env:VERSION.exe")) { throw "The installer was not created" }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: PeerChat-Setup
           path: dist/PeerChat-Setup-*.exe
