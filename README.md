@@ -4,13 +4,29 @@ Peer-to-peer messenger for the home network: no internet, no accounts. Version 0
 The wire protocol is described in `PROTOCOL.md`.
 Source: https://github.com/L1ghts0utDEV/PeerChat---the-P2P-messenger
 
-PeerChat was called HomeHub until version 0.7.0. The first time PeerChat starts it moves your data over by itself:
-`~/.homehub` becomes `~/.peerchat` and `HomeHub.db` becomes `PeerChat.db`, so chats, keys and paired devices stay.
-Close the old HomeHub first (the move is refused while its port is in use), and run `packaging/install.sh` to replace
-its launcher and menu entry. The network protocol did not change, so a device still running HomeHub 0.7.0 can chat
-with PeerChat 0.7.0.
+## Download
+Get PeerChat from the [Releases](https://github.com/L1ghts0utDEV/PeerChat---the-P2P-messenger/releases) page:
+- **Windows:** `PeerChat-Setup-<version>.exe`. It brings its own Java, so nothing else has to be installed (see
+  "Install on Windows").
+- **Linux, macOS and others:** `peerchat.jar`. Start it with `java -jar peerchat.jar` (needs Java 21, see below). To
+  get a menu entry on Linux, the jar has to be placed by hand, see "Install on Linux".
+- `peerchat.zip` is the whole project folder with `peerchat.jar` already placed in `packaging/windows`, for the
+  script installer on Windows.
 
 ## Requirements
+To run PeerChat:
+- **All systems:** the devices must be on the same home network, and port 8888/tcp must reach this computer (see
+  "Firewall").
+- **Windows:** 64-bit Windows 10 or newer. The setup program needs nothing else; the script installer (`install.bat`)
+  needs Java 21 or newer.
+- **Linux:** Java 21 or newer (`sudo apt install openjdk-21-jre` on Debian and Ubuntu; on other systems the Java 21 package of
+  your distribution, or Temurin 21 from https://adoptium.net) and a desktop session. Pop-ups for new messages use `notify-send` (`sudo apt install
+  libnotify-bin`); without it they go through the tray icon, and without a tray icon the window title still counts unread messages.
+- **macOS:** Java 21 or newer. There is no installer: start the jar with `java -jar peerchat.jar`.
+
+PeerChat is tested on Linux with KDE Plasma and on Windows. macOS has not been tested (see [TESTING.md](TESTING.md)).
+
+To build it yourself (the two "Run" sections below):
 - JDK 21 (Temurin 21 is fine)
 - Maven: `sudo dnf install maven`
 - VS Code with the "Extension Pack for Java" (includes Maven support)
@@ -40,6 +56,15 @@ To use the jar on another computer, copy `target/peerchat.jar` plus the whole `p
 `install.sh` from that folder (it also finds a `peerchat.jar` placed right next to it). Java 21 must be installed
 (`sudo apt install openjdk-21-jre` on Debian and Ubuntu).
 
+Without Maven there is nothing to build:
+
+> [!IMPORTANT]
+> **The jar has to be placed by hand.** `install.sh` does not download it, and the release zip keeps its jar in
+> `packaging/windows`, where `install.sh` does not look. So download `peerchat.jar` from the
+> [Releases](https://github.com/L1ghts0utDEV/PeerChat---the-P2P-messenger/releases) page and copy it **next to
+> `install.sh`** (into the `packaging` folder), then run `packaging/install.sh`. To only try PeerChat, without a menu
+> entry, `java -jar peerchat.jar` is enough.
+
 The window is registered under the class name `PeerChat`, so the taskbar groups it with the menu entry.
 
 ## The window
@@ -55,6 +80,7 @@ nickname, or "Use device name", brings the real name back.
 The smiley button at the right end of the input opens the **emoji picker**: search by name, or browse the categories
 and the emoji you used most recently. A click puts the emoji at the cursor; hold Shift to pick several in a row. Emoji
 are drawn as pictures in the input too.
+The window text uses the Comic Neue font, which is built in (see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
 The menu **PeerChat > Diagnostics** shows this device's address, port and data folder.
 
 **PeerChat > Settings** (the three-dot button next to "+", or Ctrl+,) has a size slider from 80 to 200 percent for this
@@ -104,6 +130,7 @@ retry                        send messages again that did not arrive
 unpair <number>              remove a paired device here and tell it to remove this one too
 whois <host> [port]          ask one device who it is
 info                         show this device
+help                         list these commands
 quit                         stop
 ```
 
@@ -145,6 +172,13 @@ Use `pair 127.0.0.1 8889` and `whois 127.0.0.1 8889` for it.
 
 The folder is private to your user (permissions 700, files 600), also when it already existed from an older version.
 Other user accounts on the same computer cannot read it.
+
+## Coming from HomeHub
+PeerChat was called HomeHub until version 0.7.0. The first time PeerChat starts it moves your data over by itself:
+`~/.homehub` becomes `~/.peerchat` and `HomeHub.db` becomes `PeerChat.db`, so chats, keys and paired devices stay.
+Close the old HomeHub first (the move is refused while its port is in use), and run `packaging/install.sh` to replace
+its launcher and menu entry. The network protocol did not change, so a device still running HomeHub 0.7.0 can chat
+with PeerChat 0.7.0.
 
 ## Limits
 One other address may have at most 16 connections open at once and 100 new ones in 10 seconds; more are answered with
@@ -200,6 +234,7 @@ nothing, check the firewall on this one (on Nobara: `sudo firewall-cmd --list-al
 sudo firewall-cmd --add-port=8888/tcp --permanent
 sudo firewall-cmd --reload
 ```
+On Ubuntu or Debian with `ufw`: `sudo ufw allow 8888/tcp`.
 
 ## License
 PeerChat is released under the [MIT License](LICENSE). The libraries it bundles keep their own licenses, see
