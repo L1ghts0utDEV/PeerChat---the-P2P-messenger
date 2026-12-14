@@ -384,6 +384,12 @@ public final class PresenceService implements AutoCloseable {
         if (closed) return;
         closed = true;
         scheduler.shutdownNow();
+        try {
+            // a task that is just reading the database must be finished when close() returns, like in PeerServer
+            scheduler.awaitTermination(GOODBYE_WAIT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         if (ONLINE.equals(lastBroadcast)) {
             lastBroadcast = OFFLINE;
             broadcastOffline();

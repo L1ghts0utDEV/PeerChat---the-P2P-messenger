@@ -1,0 +1,14 @@
+# GitHub checks the libraries listed in pom.xml and the actions used in .github/workflows, and opens a pull request
+# when a newer version exists. Nothing is merged by itself: the tests (test.yml) run on each pull request, and you
+# decide whether to merge it.
+version: 2
+updates:
+  - package-ecosystem: "maven"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
