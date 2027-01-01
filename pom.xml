@@ -25,7 +25,7 @@
     <dependency>
       <groupId>org.slf4j</groupId>
       <artifactId>slf4j-nop</artifactId>
-      <version>1.7.36</version>
+      <version>2.0.20</version>
     </dependency>
     <!-- modern dark Swing look; the window also works without it (Look loads it by reflection) -->
     <dependency>
